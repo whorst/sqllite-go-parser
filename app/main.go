@@ -22,7 +22,7 @@ func main() {
 			log.Fatal(err)
 		}
 
-		header := make([]byte, 100)
+		header := make([]byte, 128)
 
 		_, err = databaseFile.Read(header)
 		if err != nil {
@@ -37,8 +37,16 @@ func main() {
 		// You can use print statements as follows for debugging, they'll be visible when running tests.
 		fmt.Fprintln(os.Stderr, "Logs from your program will appear here!")
 
-		// TODO: Uncomment the code below to pass the first stage
+		var tableSize uint16
+		if err := binary.Read(bytes.NewReader(header[103:105]), binary.BigEndian, &tableSize); err != nil {
+			fmt.Println("Failed to read integer:", err)
+			return
+		}
+
 		fmt.Printf("database page size: %v", pageSize)
+		fmt.Println()
+		fmt.Printf("number of tables: %v", tableSize)
+
 	default:
 		fmt.Println("Unknown command", command)
 		os.Exit(1)
