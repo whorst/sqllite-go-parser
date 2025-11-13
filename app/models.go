@@ -7,8 +7,8 @@ type Record struct {
 }
 
 type DatabaseInfo struct {
-	pageSize  uint16
-	encoding  uint32
-	tableSize uint16
-	records   []*Record
+	pageSize    uint16
+	encoding    uint32
+	tableAmount uint16
+	records     []*Record
 }

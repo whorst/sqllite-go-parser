@@ -14,29 +14,35 @@ import (
 func main() {
 	databaseFilePath := os.Args[1]
 	command := os.Args[2]
+	header := make([]byte, 4096)
 
 	switch command {
-	case ".dbinfo", ".tables":
+	case ".tables":
 		databaseFile, err := os.Open(databaseFilePath)
 		if err != nil {
 			log.Fatal(err)
 		}
-
-		// This gets the file header + some things afterwards
-		header := make([]byte, 4096)
-
 		_, err = databaseFile.Read(header)
 		if err != nil {
 			log.Fatal(err)
 		}
 
-		databaseInfo := readFileHeader(header)
-		tableSize := readPageHeader(header)
-		databaseInfo.tableSize = tableSize
+		databaseInfo := getDatabaseInfo(&header)
+		fmt.Printf("database page size: %v\n", databaseInfo.pageSize)
+		fmt.Printf("number of tables: %v\n", databaseInfo.tableAmount)
+	case ".dbinfo":
+		databaseFile, err := os.Open(databaseFilePath)
+		if err != nil {
+			log.Fatal(err)
+		}
+		_, err = databaseFile.Read(header)
+		if err != nil {
+			log.Fatal(err)
+		}
 
-		readSqlLitePage(&databaseInfo, tableSize, header)
+		databaseInfo := getDatabaseInfo(&header)
+		readSqlLitePage(&databaseInfo, databaseInfo.tableAmount, &header)
 		readCells(&databaseInfo, header)
-
 		for index := range databaseInfo.records {
 			if databaseInfo.records[index].columnInfo[2] == "sqlite_sequence" {
 				continue
@@ -48,6 +54,13 @@ func main() {
 		fmt.Println("Unknown command", command)
 		os.Exit(1)
 	}
+}
+
+func getDatabaseInfo(header *[]byte) DatabaseInfo {
+	databaseInfo := readFileHeader(header)
+	tableAmount := readPageHeader(header)
+	databaseInfo.tableAmount = tableAmount
+	return databaseInfo
 }
 
 func readCells(databaseInfo *DatabaseInfo, header []byte) {
@@ -105,14 +118,14 @@ func readCellHeaders(currOffset *uint16, header []byte, record *Record) {
 	}
 }
 
-func readSqlLitePage(databaseInfo *DatabaseInfo, numberOfCells uint16, header []byte) {
+func readSqlLitePage(databaseInfo *DatabaseInfo, numberOfCells uint16, header *[]byte) {
 	// How many bytes? Starting at 108
 	retVal := make([]uint16, 0)
 	var offset uint16
 	startIndex := 108
 	// We subtract 1 because we don't count the SQLLite Schema
 	for range numberOfCells {
-		if err := binary.Read(bytes.NewReader(header[startIndex:startIndex+2]), binary.BigEndian, &offset); err != nil {
+		if err := binary.Read(bytes.NewReader((*header)[startIndex:startIndex+2]), binary.BigEndian, &offset); err != nil {
 			fmt.Println("Failed to read integer:", err)
 		}
 
@@ -152,26 +165,26 @@ func getVarInt(offset *uint16, header []byte, shouldLog bool) (uint64, uint64) {
 	return total, numberOfBytesRead
 }
 
-func readPageHeader(header []byte) uint16 {
+func readPageHeader(header *[]byte) uint16 {
 	// 8-12 bytes after the file header starting at 100
 	var tableSize uint16
-	if err := binary.Read(bytes.NewReader(header[103:105]), binary.BigEndian, &tableSize); err != nil {
+	if err := binary.Read(bytes.NewReader((*header)[103:105]), binary.BigEndian, &tableSize); err != nil {
 		fmt.Println("Failed to read integer:", err)
 		return 0
 	}
 	return tableSize
 }
 
-func readFileHeader(header []byte) DatabaseInfo {
+func readFileHeader(header *[]byte) DatabaseInfo {
 	// First 100 Bytes
 	var pageSize uint16
-	if err := binary.Read(bytes.NewReader(header[16:18]), binary.BigEndian, &pageSize); err != nil {
+	if err := binary.Read(bytes.NewReader((*header)[16:18]), binary.BigEndian, &pageSize); err != nil {
 		fmt.Println("Failed to read integer:", err)
 		return DatabaseInfo{}
 	}
 
 	var encoding uint32
-	if err := binary.Read(bytes.NewReader(header[56:60]), binary.BigEndian, &encoding); err != nil {
+	if err := binary.Read(bytes.NewReader((*header)[56:60]), binary.BigEndian, &encoding); err != nil {
 		fmt.Println("Failed to read integer:", err)
 		return DatabaseInfo{}
 	}
