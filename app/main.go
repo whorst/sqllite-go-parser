@@ -17,20 +17,6 @@ func main() {
 	header := make([]byte, 4096)
 
 	switch command {
-	case ".tables":
-		databaseFile, err := os.Open(databaseFilePath)
-		if err != nil {
-			log.Fatal(err)
-		}
-		_, err = databaseFile.Read(header)
-		if err != nil {
-			log.Fatal(err)
-		}
-
-		databaseInfo := getDatabaseInfo(&header)
-		fmt.Printf("database page size: %v\n", databaseInfo.pageSize)
-		fmt.Printf("number of tables: %v\n", databaseInfo.tableAmount)
-
 	case ".dbinfo":
 		databaseFile, err := os.Open(databaseFilePath)
 		if err != nil {
@@ -44,6 +30,18 @@ func main() {
 		databaseInfo := getDatabaseInfo(&header)
 		fmt.Printf("database page size: %v\n", databaseInfo.pageSize)
 		fmt.Printf("number of tables: %v\n", databaseInfo.tableAmount)
+
+	case ".tables":
+		databaseFile, err := os.Open(databaseFilePath)
+		if err != nil {
+			log.Fatal(err)
+		}
+		_, err = databaseFile.Read(header)
+		if err != nil {
+			log.Fatal(err)
+		}
+
+		databaseInfo := getDatabaseInfo(&header)
 
 		readSqlLitePage(&databaseInfo, databaseInfo.tableAmount, &header)
 		readCells(&databaseInfo, header)
