@@ -30,6 +30,7 @@ func main() {
 		databaseInfo := getDatabaseInfo(&header)
 		fmt.Printf("database page size: %v\n", databaseInfo.pageSize)
 		fmt.Printf("number of tables: %v\n", databaseInfo.tableAmount)
+
 	case ".dbinfo":
 		databaseFile, err := os.Open(databaseFilePath)
 		if err != nil {
@@ -41,6 +42,9 @@ func main() {
 		}
 
 		databaseInfo := getDatabaseInfo(&header)
+		fmt.Printf("database page size: %v\n", databaseInfo.pageSize)
+		fmt.Printf("number of tables: %v\n", databaseInfo.tableAmount)
+
 		readSqlLitePage(&databaseInfo, databaseInfo.tableAmount, &header)
 		readCells(&databaseInfo, header)
 		for index := range databaseInfo.records {
