@@ -2,7 +2,6 @@ package infrastrcture
 
 import (
 	"encoding/binary"
-	"fmt"
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
@@ -14,8 +13,8 @@ func GetBTreePage(pageHeader []byte, databaseInfo models.DatabaseInfo, rootpage 
 	bTreePageHeader := getBTreeHeader(pageHeader, start)
 	BTreePage.PageHeader = bTreePageHeader
 
-	fmt.Printf("Page Header - Type: %d, FirstFreeBlock: %d, Cells: %d, ContentStart: %d, FreeBytes: %d, RightPtr: %d \n",
-		bTreePageHeader.BTreePageType, bTreePageHeader.FirstFreeBlock, bTreePageHeader.NumberOfCells, bTreePageHeader.ContentAreaStart, bTreePageHeader.NumberOfFreeBytes, bTreePageHeader.RightPointer)
+	//fmt.Printf("Page Header - Type: %d, FirstFreeBlock: %d, Cells: %d, ContentStart: %d, FreeBytes: %d, RightPtr: %d \n",
+	//	bTreePageHeader.BTreePageType, bTreePageHeader.FirstFreeBlock, bTreePageHeader.NumberOfCells, bTreePageHeader.ContentAreaStart, bTreePageHeader.NumberOfFreeBytes, bTreePageHeader.RightPointer)
 
 	cellPointerArrayIndex := start + 8
 	//The cell pointer array of the b tree immediately follows the b tree page header
@@ -26,7 +25,8 @@ func GetBTreePage(pageHeader []byte, databaseInfo models.DatabaseInfo, rootpage 
 		// A varint which is the total number of bytes of payload, including any overflow
 		totalByteOfPayload, _ := getVarInt(offsetCopy, pageHeader, false)
 		rowId, _ := getVarInt(offsetCopy, pageHeader, false)
-		fmt.Printf("Cell - Total Byte of Payload: %v, RowID: %v \n", totalByteOfPayload, rowId)
+		currCell.TotalBytesOfPayload = totalByteOfPayload
+		currCell.RowId = rowId
 	}
 	return BTreePage
 }

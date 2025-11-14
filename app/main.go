@@ -59,10 +59,10 @@ func main() {
 		}
 
 		rootpage, _ := strconv.Atoi(record.ColumnInfo[3])
-		tablename := record.ColumnInfo[2]
 		totalsize := int(databaseInfo.PageSize) * rootpage
+		//tablename := record.ColumnInfo[2]
 		pageHeader := make([]byte, totalsize)
-		fmt.Printf("table name: %s, rootpage %v, totalsize %v \n", tablename, rootpage, totalsize)
+		//fmt.Printf("table name: %s, rootpage %v, totalsize %v \n", tablename, rootpage, totalsize)
 		readDatabaseFile(databaseFilePath, pageHeader)
 		bTreePage := infrastrcture.GetBTreePage(pageHeader, databaseInfo, rootpage)
 		fmt.Println(len(bTreePage.Cells))

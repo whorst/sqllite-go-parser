@@ -6,7 +6,9 @@ type Page struct {
 }
 
 type Cell struct {
-	Offset uint16
+	Offset              uint16
+	TotalBytesOfPayload uint64
+	RowId               uint64
 }
 
 type PageHeader struct {
