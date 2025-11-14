@@ -6,7 +6,6 @@ import (
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 	"log"
 	"os"
-	"strconv"
 	"strings"
 	// Available if you need it!
 	// "github.com/xwb1989/sqlparser"
@@ -19,19 +18,21 @@ func main() {
 	header := make([]byte, 4096)
 	allWords := strings.Fields(command)
 	if len(allWords) >= 4 {
-		command = "query"
+		if allWords[1] == "COUNT(*)" {
+			command = "query_count"
+		}
+		command = "query_column"
 	}
+
+	readDatabaseFile(databaseFilePath, header)
+	databaseInfo := infrastrcture.GetDatabaseInfo(&header)
 
 	switch command {
 	case ".dbinfo":
-		readDatabaseFile(databaseFilePath, header)
-		databaseInfo := infrastrcture.GetDatabaseInfo(&header)
 		fmt.Printf("database page size: %v\n", databaseInfo.PageSize)
 		fmt.Printf("number of tables: %v\n", databaseInfo.TableAmount)
 
 	case ".tables":
-		readDatabaseFile(databaseFilePath, header)
-		databaseInfo := infrastrcture.GetDatabaseInfo(&header)
 		infrastrcture.ReadSqlLitePage(&databaseInfo, databaseInfo.TableAmount, &header)
 		infrastrcture.ReadCells(&databaseInfo, header)
 		for index := range databaseInfo.Records {
@@ -40,31 +41,39 @@ func main() {
 			}
 			fmt.Printf("%s ", databaseInfo.Records[index].ColumnInfo[2])
 		}
-	case "query":
+	case "query_count":
 		table := allWords[3]
-
-		readDatabaseFile(databaseFilePath, header)
-		databaseInfo := infrastrcture.GetDatabaseInfo(&header)
 		infrastrcture.ReadSqlLitePage(&databaseInfo, databaseInfo.TableAmount, &header)
 		infrastrcture.ReadCells(&databaseInfo, header)
-		var record *models.Record
-		for index := range databaseInfo.Records {
-			if databaseInfo.Records[index].ColumnInfo[2] == table {
-				record = databaseInfo.Records[index]
-				break
-			}
-		}
+		var record = databaseInfo.GetRecord(table)
 		if record == nil {
 			panic("help")
 		}
-
-		rootpage, _ := strconv.Atoi(record.ColumnInfo[3])
+		rootpage := record.GetRootPage()
 		totalsize := int(databaseInfo.PageSize) * rootpage
-		//tablename := record.ColumnInfo[2]
 		pageHeader := make([]byte, totalsize)
-		//fmt.Printf("table name: %s, rootpage %v, totalsize %v \n", tablename, rootpage, totalsize)
 		readDatabaseFile(databaseFilePath, pageHeader)
-		bTreePage := infrastrcture.GetBTreePage(pageHeader, databaseInfo, rootpage)
+		bTreePage := infrastrcture.GetBTreePage(pageHeader, databaseInfo, *record)
+		fmt.Println(len(bTreePage.Cells))
+
+	case "query_column":
+		tableToFind := allWords[3]
+		columnToFind := allWords[1]
+		var record *models.Record
+		var column *models.Column
+
+		infrastrcture.ReadSqlLitePage(&databaseInfo, databaseInfo.TableAmount, &header)
+		infrastrcture.ReadCells(&databaseInfo, header)
+		record = databaseInfo.GetRecord(tableToFind)
+		column = record.GetColumn(columnToFind)
+
+		rootpage := record.GetRootPage()
+		fmt.Printf("%+v, %+v, %+v", rootpage, record.GetTableName(), column.GetColumnName())
+		totalsize := int(databaseInfo.PageSize) * rootpage
+		pageHeader := make([]byte, totalsize)
+
+		readDatabaseFile(databaseFilePath, pageHeader)
+		bTreePage := infrastrcture.GetBTreePage(pageHeader, databaseInfo, *record)
 		fmt.Println(len(bTreePage.Cells))
 
 	default:

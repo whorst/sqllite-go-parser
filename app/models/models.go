@@ -20,16 +20,12 @@ type PageHeader struct {
 	RightPointer      uint32
 }
 
-type Record struct {
-	RecordOffset    uint16
-	SerialTypeCodes []uint64
-	ColumnInfo      []string
-	RootPage        *Page
+type Column struct {
+	Name     string
+	RawInfo  []string
+	Position int
 }
 
-type DatabaseInfo struct {
-	PageSize    uint16
-	Encoding    uint32
-	TableAmount uint16
-	Records     []*Record
+func (column Column) GetColumnName() string {
+	return column.Name
 }

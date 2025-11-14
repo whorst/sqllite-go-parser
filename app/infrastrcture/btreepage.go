@@ -2,19 +2,20 @@ package infrastrcture
 
 import (
 	"encoding/binary"
+	"fmt"
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
-func GetBTreePage(pageHeader []byte, databaseInfo models.DatabaseInfo, rootpage int) *models.Page {
+func GetBTreePage(pageHeader []byte, databaseInfo models.DatabaseInfo, record models.Record) *models.Page {
 	BTreePage := &models.Page{PageHeader: nil, Cells: []*models.Cell{}}
 
-	start := int(databaseInfo.PageSize) * (rootpage - 1)
+	start := int(databaseInfo.PageSize) * (record.GetRootPage() - 1)
 
 	bTreePageHeader := getBTreeHeader(pageHeader, start)
 	BTreePage.PageHeader = bTreePageHeader
 
-	//fmt.Printf("Page Header - Type: %d, FirstFreeBlock: %d, Cells: %d, ContentStart: %d, FreeBytes: %d, RightPtr: %d \n",
-	//	bTreePageHeader.BTreePageType, bTreePageHeader.FirstFreeBlock, bTreePageHeader.NumberOfCells, bTreePageHeader.ContentAreaStart, bTreePageHeader.NumberOfFreeBytes, bTreePageHeader.RightPointer)
+	fmt.Printf("Page Header - Type: %d, FirstFreeBlock: %d, Cells: %d, ContentStart: %d, FreeBytes: %d, RightPtr: %d \n",
+		bTreePageHeader.BTreePageType, bTreePageHeader.FirstFreeBlock, bTreePageHeader.NumberOfCells, bTreePageHeader.ContentAreaStart, bTreePageHeader.NumberOfFreeBytes, bTreePageHeader.RightPointer)
 
 	cellPointerArrayIndex := start + 8
 	//The cell pointer array of the b tree immediately follows the b tree page header
@@ -27,6 +28,11 @@ func GetBTreePage(pageHeader []byte, databaseInfo models.DatabaseInfo, rootpage 
 		rowId, _ := getVarInt(offsetCopy, pageHeader, false)
 		currCell.TotalBytesOfPayload = totalByteOfPayload
 		currCell.RowId = rowId
+
+		decoder := Decoder{Encoding: databaseInfo.Encoding}
+
+		GetPayload(offsetCopy, record, pageHeader, decoder)
+
 	}
 	return BTreePage
 }
