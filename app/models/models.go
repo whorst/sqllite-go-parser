@@ -1,5 +1,7 @@
 package models
 
+import "fmt"
+
 type Page struct {
 	PageHeader *PageHeader
 	Cells      []*Cell
@@ -9,6 +11,13 @@ type Cell struct {
 	Offset              uint16
 	TotalBytesOfPayload uint64
 	RowId               uint64
+	Payload             *Payload
+}
+type Payload struct {
+	HeaderSize uint64
+	// There should be a one to one pairing of serial types and column values
+	SerialTypes  []uint64
+	ColumnValues []string
 }
 
 type PageHeader struct {
@@ -28,4 +37,11 @@ type Column struct {
 
 func (column Column) GetColumnName() string {
 	return column.Name
+}
+
+func (page Page) PrintValuesOfColumn(column Column) {
+	for _, cell := range page.Cells {
+		fmt.Println(cell.Payload.ColumnValues[column.Position])
+	}
+
 }

@@ -54,7 +54,7 @@ func main() {
 		totalsize := int(databaseInfo.PageSize) * rootpage
 		pageHeader := make([]byte, totalsize)
 		readDatabaseFile(databaseFilePath, pageHeader)
-		bTreePage := infrastrcture.GetBTreePage(pageHeader, databaseInfo, *record, false, -1)
+		bTreePage := infrastrcture.GetBTreePage(pageHeader, databaseInfo, *record)
 		fmt.Println(len(bTreePage.Cells))
 
 	case "query_column":
@@ -73,7 +73,8 @@ func main() {
 		pageHeader := make([]byte, totalsize)
 
 		readDatabaseFile(databaseFilePath, pageHeader)
-		infrastrcture.GetBTreePage(pageHeader, databaseInfo, *record, true, column.Position)
+		page := infrastrcture.GetBTreePage(pageHeader, databaseInfo, *record)
+		page.PrintValuesOfColumn(*column)
 
 	default:
 		fmt.Println("Unknown command", command)

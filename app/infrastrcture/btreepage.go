@@ -5,7 +5,7 @@ import (
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
-func GetBTreePage(pageHeader []byte, databaseInfo models.DatabaseInfo, record models.Record, shouldGetPayload bool, columnPosition int) *models.Page {
+func GetBTreePage(pageHeader []byte, databaseInfo models.DatabaseInfo, record models.Record) *models.Page {
 	BTreePage := &models.Page{PageHeader: nil, Cells: []*models.Cell{}}
 
 	start := int(databaseInfo.PageSize) * (record.GetRootPage() - 1)
@@ -19,7 +19,11 @@ func GetBTreePage(pageHeader []byte, databaseInfo models.DatabaseInfo, record mo
 	cellPointerArrayIndex := start + 8
 	//The cell pointer array of the b tree immediately follows the b tree page header
 	getBTreeCells(pageHeader, bTreePageHeader, cellPointerArrayIndex, BTreePage, start)
+	GetBtreeCellsPayload(pageHeader, databaseInfo, BTreePage)
+	return BTreePage
+}
 
+func GetBtreeCellsPayload(pageHeader []byte, databaseInfo models.DatabaseInfo, BTreePage *models.Page) {
 	for _, currCell := range BTreePage.Cells {
 		offsetCopy := &currCell.Offset
 		// A varint which is the total number of bytes of payload, including any overflow
@@ -29,12 +33,9 @@ func GetBTreePage(pageHeader []byte, databaseInfo models.DatabaseInfo, record mo
 		currCell.RowId = rowId
 
 		decoder := Decoder{Encoding: databaseInfo.Encoding}
-		if shouldGetPayload {
-			GetPayload(offsetCopy, record, pageHeader, decoder, columnPosition)
-		}
-
+		payload := GetPayloadOfCell(offsetCopy, pageHeader, decoder)
+		currCell.Payload = payload
 	}
-	return BTreePage
 }
 
 func getBTreeCells(pageHeader []byte, bTreePageHeader *models.PageHeader, cellPointerArrayIndex int, BTreePage *models.Page, pageStart int) {

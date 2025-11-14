@@ -5,7 +5,7 @@ import (
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
-func GetPayload(offset *uint16, record models.Record, header []byte, decoder Decoder, columnPosition int) {
+func GetPayloadOfCell(offset *uint16, header []byte, decoder Decoder) *models.Payload {
 	// Read the header size varint - this tells us total bytes in header including this varint
 	headerSize, _ := getVarInt(offset, header, false)
 
@@ -18,23 +18,14 @@ func GetPayload(offset *uint16, record models.Record, header []byte, decoder Dec
 		serialTypes = append(serialTypes, serialType)
 		totalBytesRead += readBytes
 	}
-
-	GetRecord(offset, serialTypes, header, decoder, columnPosition)
+	colValuesOfRow := GetColumnValuesOfRow(offset, serialTypes, header, decoder)
+	return &models.Payload{ColumnValues: colValuesOfRow, HeaderSize: headerSize, SerialTypes: serialTypes}
 }
 
-func GetRecord(offset *uint16, serialTypes []uint64, header []byte, decoder Decoder, columnPosition int) {
+func GetColumnValuesOfRow(offset *uint16, serialTypes []uint64, header []byte, decoder Decoder) []string {
 
 	columnValues := readPayloadSerialType(offset, header, serialTypes, decoder)
-
-	// If columnPosition is -1, print all columns (for debugging)
-	// Otherwise, only print the column at the specified position
-	if columnPosition == -1 {
-		for i := range columnValues {
-			fmt.Printf("%s\n", columnValues[i])
-		}
-	} else if columnPosition >= 0 && columnPosition < len(columnValues) {
-		fmt.Printf("%s\n", columnValues[columnPosition])
-	}
+	return columnValues
 
 }
 
