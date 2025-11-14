@@ -69,7 +69,7 @@ func main() {
 		record = databaseInfo.GetRecord(tableToFind)
 
 		for _, info := range record.ColumnInfo {
-			fmt.Println(">>>>>>>>>>>   This is Record Info", info)
+			fmt.Printf(">>>>>>>>>>>   This is Record Info %+v ", info)
 		}
 
 		column = record.GetColumn(columnToFind)
