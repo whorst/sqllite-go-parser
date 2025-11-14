@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
+	"strconv"
 )
 
 // readCells processes all cells (records) in the database
@@ -45,13 +46,13 @@ func readCellBodies(currOffset *uint16, header []byte, record *models.Record, de
 	for _, currSerialTypeCode := range record.SerialTypeCodes {
 		switch currSerialTypeCode {
 		case 1:
-			var lengthOfDataInBytes uint16 = 1
 			var twosComplement uint8
-			if err := binary.Read(bytes.NewReader(header[16:18]), binary.BigEndian, &twosComplement); err != nil {
+			if err := binary.Read(bytes.NewReader(header[*currOffset:*currOffset+1]), binary.BigEndian, &twosComplement); err != nil {
 				fmt.Println("Failed to read integer:", err)
 			}
-			record.ColumnInfo = append(record.ColumnInfo, string(twosComplement))
-			*currOffset += lengthOfDataInBytes
+			twoComplementString := strconv.Itoa(int(twosComplement))
+			record.ColumnInfo = append(record.ColumnInfo, twoComplementString)
+			*currOffset += 1
 		default:
 			var lengthOfDataInBytes = (uint16(currSerialTypeCode) - 13) / 2
 			currentTextBytes := header[*currOffset : *currOffset+lengthOfDataInBytes]
