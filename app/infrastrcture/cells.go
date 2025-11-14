@@ -1,25 +1,26 @@
-package main
+package infrastrcture
 
 import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
 // readCells processes all cells (records) in the database
-func readCells(databaseInfo *DatabaseInfo, header []byte) {
-	decoder := Decoder{encoding: databaseInfo.encoding}
+func ReadCells(databaseInfo *models.DatabaseInfo, header []byte) {
+	decoder := Decoder{Encoding: databaseInfo.Encoding}
 
-	for _, record := range databaseInfo.records {
+	for _, record := range databaseInfo.Records {
 		//Cells consist of a record size, a rowID (both VarInts) and a Record in Record format
-		var currOffset = record.recordOffset
+		var currOffset = record.RecordOffset
 		readCellHeaders(&currOffset, header, record)
 		readCellBodies(&currOffset, header, record, decoder)
 	}
 }
 
 // readCellHeaders parses the cell header (record size, row ID, header size, serial type codes)
-func readCellHeaders(currOffset *uint16, header []byte, record *Record) {
+func readCellHeaders(currOffset *uint16, header []byte, record *models.Record) {
 	recordSize, _ := getVarInt(currOffset, header, false)
 	rowId, _ := getVarInt(currOffset, header, false)
 
@@ -30,18 +31,18 @@ func readCellHeaders(currOffset *uint16, header []byte, record *Record) {
 	for totalBytesRead < headerSize-1 {
 		// Serial type codes indicate the data type of each column
 		serialTypeCode, readBytes := getVarInt(currOffset, header, false)
-		record.serialTypeCodes = append(record.serialTypeCodes, serialTypeCode)
+		record.SerialTypeCodes = append(record.SerialTypeCodes, serialTypeCode)
 		totalBytesRead += readBytes
 	}
 
 	if false {
-		fmt.Printf("Record Size: %v, Row ID: %v, Header Size: %v, Serial Type Codes: %d \n\n", recordSize, rowId, headerSize, record.serialTypeCodes)
+		fmt.Printf("Record Size: %v, Row ID: %v, Header Size: %v, Serial Type Codes: %d \n\n", recordSize, rowId, headerSize, record.SerialTypeCodes)
 	}
 }
 
 // readCellBodies parses the cell body (actual data)
-func readCellBodies(currOffset *uint16, header []byte, record *Record, decoder Decoder) {
-	for _, currSerialTypeCode := range record.serialTypeCodes {
+func readCellBodies(currOffset *uint16, header []byte, record *models.Record, decoder Decoder) {
+	for _, currSerialTypeCode := range record.SerialTypeCodes {
 		switch currSerialTypeCode {
 		case 1:
 			var lengthOfDataInBytes uint16 = 1
@@ -49,13 +50,13 @@ func readCellBodies(currOffset *uint16, header []byte, record *Record, decoder D
 			if err := binary.Read(bytes.NewReader(header[16:18]), binary.BigEndian, &twosComplement); err != nil {
 				fmt.Println("Failed to read integer:", err)
 			}
-			record.columnInfo = append(record.columnInfo, string(twosComplement))
+			record.ColumnInfo = append(record.ColumnInfo, string(twosComplement))
 			*currOffset += lengthOfDataInBytes
 		default:
 			var lengthOfDataInBytes = (uint16(currSerialTypeCode) - 13) / 2
 			currentTextBytes := header[*currOffset : *currOffset+lengthOfDataInBytes]
-			retString := decoder.decode(currentTextBytes)
-			record.columnInfo = append(record.columnInfo, retString)
+			retString := decoder.Decode(currentTextBytes)
+			record.ColumnInfo = append(record.ColumnInfo, retString)
 			*currOffset += lengthOfDataInBytes
 		}
 	}
@@ -87,4 +88,3 @@ func getVarInt(offset *uint16, header []byte, shouldLog bool) (uint64, uint64) {
 	}
 	return total, numberOfBytesRead
 }
-

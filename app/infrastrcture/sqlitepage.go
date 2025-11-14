@@ -1,13 +1,14 @@
-package main
+package infrastrcture
 
 import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
 // readSqlLitePage parses the SQLite page structure and populates records in databaseInfo
-func readSqlLitePage(databaseInfo *DatabaseInfo, numberOfCells uint16, header *[]byte) {
+func ReadSqlLitePage(databaseInfo *models.DatabaseInfo, numberOfCells uint16, header *[]byte) {
 	// How many bytes? Starting at 108
 	retVal := make([]uint16, 0)
 	var offset uint16
@@ -19,11 +20,10 @@ func readSqlLitePage(databaseInfo *DatabaseInfo, numberOfCells uint16, header *[
 		}
 
 		retVal = append(retVal, offset)
-		databaseInfo.records = append(databaseInfo.records, &Record{
-			recordOffset:    offset,
-			serialTypeCodes: []uint64{},
+		databaseInfo.Records = append(databaseInfo.Records, &models.Record{
+			RecordOffset:    offset,
+			SerialTypeCodes: []uint64{},
 		})
 		startIndex += 2
 	}
 }
-

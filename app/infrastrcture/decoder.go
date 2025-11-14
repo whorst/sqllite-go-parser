@@ -1,4 +1,4 @@
-package main
+package infrastrcture
 
 import (
 	"encoding/binary"
@@ -13,11 +13,11 @@ const (
 )
 
 type Decoder struct {
-	encoding uint32
+	Encoding uint32
 }
 
-func (decoder Decoder) decode(rawValues []byte) string {
-	switch decoder.encoding {
+func (decoder Decoder) Decode(rawValues []byte) string {
+	switch decoder.Encoding {
 	case SQLITE_UTF8:
 		// UTF-8: Direct conversion from bytes to string
 		decoded := string(rawValues)
