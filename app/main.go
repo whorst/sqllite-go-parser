@@ -67,6 +67,11 @@ func main() {
 		infrastrcture.ReadSqlLitePage(&databaseInfo, databaseInfo.TableAmount, &header)
 		infrastrcture.ReadCells(&databaseInfo, header)
 		record = databaseInfo.GetRecord(tableToFind)
+
+		for _, info := range record.ColumnInfo {
+			fmt.Println(">>>>>>>>>>>   This is Record Info", info)
+		}
+
 		column = record.GetColumn(columnToFind)
 		if record == nil || column == nil {
 			fmt.Printf("Record or column is null, %+v", record.GetColumns())
