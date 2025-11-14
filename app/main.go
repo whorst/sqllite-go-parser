@@ -20,8 +20,9 @@ func main() {
 	if len(allWords) >= 4 {
 		if allWords[1] == "COUNT(*)" {
 			command = "query_count"
+		} else {
+			command = "query_column"
 		}
-		command = "query_column"
 	}
 
 	readDatabaseFile(databaseFilePath, header)
@@ -53,7 +54,7 @@ func main() {
 		totalsize := int(databaseInfo.PageSize) * rootpage
 		pageHeader := make([]byte, totalsize)
 		readDatabaseFile(databaseFilePath, pageHeader)
-		bTreePage := infrastrcture.GetBTreePage(pageHeader, databaseInfo, *record)
+		bTreePage := infrastrcture.GetBTreePage(pageHeader, databaseInfo, *record, false, -1)
 		fmt.Println(len(bTreePage.Cells))
 
 	case "query_column":
@@ -68,13 +69,11 @@ func main() {
 		column = record.GetColumn(columnToFind)
 
 		rootpage := record.GetRootPage()
-		fmt.Printf("%+v, %+v, %+v", rootpage, record.GetTableName(), column.GetColumnName())
 		totalsize := int(databaseInfo.PageSize) * rootpage
 		pageHeader := make([]byte, totalsize)
 
 		readDatabaseFile(databaseFilePath, pageHeader)
-		bTreePage := infrastrcture.GetBTreePage(pageHeader, databaseInfo, *record)
-		fmt.Println(len(bTreePage.Cells))
+		infrastrcture.GetBTreePage(pageHeader, databaseInfo, *record, true, column.Position)
 
 	default:
 		fmt.Println("Unknown command", command)

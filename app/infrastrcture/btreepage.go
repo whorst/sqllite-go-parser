@@ -2,11 +2,10 @@ package infrastrcture
 
 import (
 	"encoding/binary"
-	"fmt"
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
-func GetBTreePage(pageHeader []byte, databaseInfo models.DatabaseInfo, record models.Record) *models.Page {
+func GetBTreePage(pageHeader []byte, databaseInfo models.DatabaseInfo, record models.Record, shouldGetPayload bool, columnPosition int) *models.Page {
 	BTreePage := &models.Page{PageHeader: nil, Cells: []*models.Cell{}}
 
 	start := int(databaseInfo.PageSize) * (record.GetRootPage() - 1)
@@ -14,12 +13,12 @@ func GetBTreePage(pageHeader []byte, databaseInfo models.DatabaseInfo, record mo
 	bTreePageHeader := getBTreeHeader(pageHeader, start)
 	BTreePage.PageHeader = bTreePageHeader
 
-	fmt.Printf("Page Header - Type: %d, FirstFreeBlock: %d, Cells: %d, ContentStart: %d, FreeBytes: %d, RightPtr: %d \n",
-		bTreePageHeader.BTreePageType, bTreePageHeader.FirstFreeBlock, bTreePageHeader.NumberOfCells, bTreePageHeader.ContentAreaStart, bTreePageHeader.NumberOfFreeBytes, bTreePageHeader.RightPointer)
+	//fmt.Printf("Page Header - Type: %d, FirstFreeBlock: %d, Cells: %d, ContentStart: %d, FreeBytes: %d, RightPtr: %d \n",
+	//	bTreePageHeader.BTreePageType, bTreePageHeader.FirstFreeBlock, bTreePageHeader.NumberOfCells, bTreePageHeader.ContentAreaStart, bTreePageHeader.NumberOfFreeBytes, bTreePageHeader.RightPointer)
 
 	cellPointerArrayIndex := start + 8
 	//The cell pointer array of the b tree immediately follows the b tree page header
-	getBTreeCells(pageHeader, bTreePageHeader, cellPointerArrayIndex, BTreePage)
+	getBTreeCells(pageHeader, bTreePageHeader, cellPointerArrayIndex, BTreePage, start)
 
 	for _, currCell := range BTreePage.Cells {
 		offsetCopy := &currCell.Offset
@@ -30,18 +29,22 @@ func GetBTreePage(pageHeader []byte, databaseInfo models.DatabaseInfo, record mo
 		currCell.RowId = rowId
 
 		decoder := Decoder{Encoding: databaseInfo.Encoding}
-
-		GetPayload(offsetCopy, record, pageHeader, decoder)
+		if shouldGetPayload {
+			GetPayload(offsetCopy, record, pageHeader, decoder, columnPosition)
+		}
 
 	}
 	return BTreePage
 }
 
-func getBTreeCells(pageHeader []byte, bTreePageHeader *models.PageHeader, cellPointerArrayIndex int, BTreePage *models.Page) {
+func getBTreeCells(pageHeader []byte, bTreePageHeader *models.PageHeader, cellPointerArrayIndex int, BTreePage *models.Page, pageStart int) {
 	for range bTreePageHeader.NumberOfCells {
+		// Cell pointer offset is relative to the start of the page, so we need to add pageStart
+		// to make it absolute within the pageHeader buffer
 		currCellContentOffset := readUint16(pageHeader, cellPointerArrayIndex)
+		absoluteOffset := uint16(pageStart) + currCellContentOffset
 		newCell := &models.Cell{
-			Offset: currCellContentOffset,
+			Offset: absoluteOffset,
 		}
 		BTreePage.Cells = append(BTreePage.Cells, newCell)
 		cellPointerArrayIndex += 2
