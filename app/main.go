@@ -69,6 +69,7 @@ func main() {
 		record = databaseInfo.GetRecord(tableToFind)
 		column = record.GetColumn(columnToFind)
 		if record == nil || column == nil {
+			fmt.Println("Record or column is null")
 			return
 		}
 
