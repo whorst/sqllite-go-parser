@@ -1,6 +1,7 @@
 package models
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -49,6 +50,7 @@ func (record *Record) GetColumns() []*Column {
 
 func (record *Record) GetColumn(columnToFind string) *Column {
 	for _, curr_column := range record.GetColumns() {
+		fmt.Println(">>>>>>>>>>>> columns ", curr_column)
 		if curr_column.GetColumnName() == columnToFind {
 			return curr_column
 		}
