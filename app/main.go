@@ -13,6 +13,7 @@ import (
 
 // Usage: your_program.sh sample.db .dbinfo
 func main() {
+	defer recover()
 	databaseFilePath := os.Args[1]
 	command := os.Args[2]
 	header := make([]byte, 4096)
