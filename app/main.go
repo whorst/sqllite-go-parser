@@ -68,6 +68,9 @@ func main() {
 		infrastrcture.ReadCells(&databaseInfo, header)
 		record = databaseInfo.GetRecord(tableToFind)
 		column = record.GetColumn(columnToFind)
+		if record == nil || column == nil {
+			return
+		}
 
 		rootpage := record.GetRootPage()
 		totalsize := int(databaseInfo.PageSize) * rootpage
