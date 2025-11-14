@@ -74,7 +74,7 @@ func main() {
 
 		column = record.GetColumn(columnToFind)
 		if record == nil || column == nil {
-			fmt.Printf("Record or column is null, %+v", record.GetColumns())
+			//fmt.Printf("Record or column is null, %+v", record.GetColumns())
 			return
 		}
 
