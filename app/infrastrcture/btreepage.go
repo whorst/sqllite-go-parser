@@ -8,8 +8,13 @@ import (
 func GetBTreePage(pageHeader []byte, databaseInfo models.DatabaseInfo, record models.Record) *models.Page {
 	BTreePage := &models.Page{PageHeader: nil, Cells: []*models.Cell{}}
 
-	// Since we're reading the page at the correct offset, start is always 0
+	// Page 1 starts with a 100-byte database header, so the B-tree page header starts at offset 100
+	// Other pages start at offset 0
+	rootPage := record.GetRootPage()
 	start := 0
+	if rootPage == 1 {
+		start = 100 // Skip the database header on page 1
+	}
 
 	bTreePageHeader := getBTreeHeader(pageHeader, start)
 	BTreePage.PageHeader = bTreePageHeader

@@ -53,9 +53,9 @@ func main() {
 			panic("help")
 		}
 		rootpage := record.GetRootPage()
-		totalsize := int(databaseInfo.PageSize) * rootpage
-		pageHeader := make([]byte, totalsize)
-		readDatabaseFile(databaseFilePath, pageHeader)
+		// We only need to read one page, starting at the correct offset
+		pageHeader := make([]byte, databaseInfo.PageSize)
+		readDatabaseFileAtOffset(databaseFilePath, pageHeader, int64(databaseInfo.PageSize)*(int64(rootpage)-1))
 		bTreePage := infrastrcture.GetBTreePage(pageHeader, databaseInfo, *record)
 		fmt.Println(len(bTreePage.Cells))
 
@@ -68,10 +68,12 @@ func main() {
 		infrastrcture.ReadSqlLitePage(&databaseInfo, databaseInfo.TableAmount, &header)
 		infrastrcture.ReadCells(&databaseInfo, header)
 		record = databaseInfo.GetRecord(tableToFind)
+		if record == nil {
+			return
+		}
 
 		column = record.GetColumn(columnToFind)
-		if record == nil || column == nil {
-			//fmt.Printf("Record or column is null, %+v", record.GetColumns())
+		if column == nil {
 			return
 		}
 
@@ -107,7 +109,8 @@ func readDatabaseFileAtOffset(databaseFilePath string, header []byte, offset int
 	
 	// Read the full buffer - use io.ReadFull to ensure we read exactly len(header) bytes
 	_, err = io.ReadFull(databaseFile, header)
-	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+	if err != nil {
+		// If we can't read a full page, that's an error
 		log.Fatal(err)
 	}
 }
