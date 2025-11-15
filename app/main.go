@@ -68,8 +68,6 @@ func main() {
 		infrastrcture.ReadCells(&databaseInfo, header)
 		record = databaseInfo.GetRecord(tableToFind)
 
-		fmt.Printf(">>>>>>>>>>>   This is Record Info %+v \n", record.ColumnInfo[len(record.ColumnInfo)-1])
-
 		column = record.GetColumn(columnToFind)
 		if record == nil || column == nil {
 			//fmt.Printf("Record or column is null, %+v", record.GetColumns())
