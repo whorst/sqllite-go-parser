@@ -31,16 +31,36 @@ func (record *Record) GetColumns() []*Column {
 		return record.columns
 	}
 	createStatement := record.GetCreateStatement()
-	createStatementArray := strings.Split(createStatement, "\n")
-	allColumns := []*Column{}
-
-	if len(createStatementArray) < 3 {
+	
+	// Find the opening parenthesis
+	openParen := strings.Index(createStatement, "(")
+	if openParen == -1 {
 		return nil
 	}
-	for index, nameAndTypeForColumn := range createStatementArray[2 : len(createStatementArray)-1] {
-		nameAndTypeForColumnTrimmed := strings.TrimSpace(nameAndTypeForColumn)
-		nameAndTypeForColumnTrimmed = strings.TrimRight(nameAndTypeForColumnTrimmed, ",")
-		nameAndTypesArray := strings.Split(nameAndTypeForColumnTrimmed, " ")
+	
+	// Find the closing parenthesis
+	closeParen := strings.LastIndex(createStatement, ")")
+	if closeParen == -1 || closeParen <= openParen {
+		return nil
+	}
+	
+	// Extract the column definitions between parentheses
+	columnDefs := createStatement[openParen+1 : closeParen]
+	
+	// Split by comma to get individual column definitions
+	columnDefsArray := strings.Split(columnDefs, ",")
+	allColumns := []*Column{}
+
+	for index, columnDef := range columnDefsArray {
+		columnDef = strings.TrimSpace(columnDef)
+		if columnDef == "" {
+			continue
+		}
+		// Split by space to get column name and type
+		nameAndTypesArray := strings.Fields(columnDef)
+		if len(nameAndTypesArray) == 0 {
+			continue
+		}
 		allColumns = append(allColumns, &Column{Name: nameAndTypesArray[0], RawInfo: nameAndTypesArray, Position: index})
 	}
 	record.columns = allColumns

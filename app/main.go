@@ -71,16 +71,6 @@ func main() {
 		if record == nil {
 			return
 		}
-		fmt.Println(">>>>>>>>>>> Table Name ", record.GetTableName())
-		fmt.Printf(">>>>>>>>>>> ColumnInfo length: %d\n", len(record.ColumnInfo))
-		if len(record.ColumnInfo) > 0 {
-			fmt.Printf(">>>>>>>>>>> Last ColumnInfo (CREATE statement): %s\n", record.GetCreateStatement())
-		}
-		columns := record.GetColumns()
-		fmt.Printf(">>>>>>>>>>> GetColumns returned %d columns\n", len(columns))
-		for _, col := range columns {
-			fmt.Printf(">>>>>>>>>>> Column %+v \n", col)
-		}
 
 		column = record.GetColumn(columnToFind)
 		if column == nil {
