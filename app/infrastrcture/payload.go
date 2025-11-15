@@ -23,7 +23,7 @@ const (
 // Returns a Payload struct containing the column values and metadata
 func ParseCellPayload(offset *uint16, pageData []byte, decoder Decoder) *models.Payload {
 	// Read the header size varint - this tells us total bytes in header including this varint
-	headerSize, _ := GetVarInt(offset, pageData, false)
+	headerSize, _ := ReadVarInt(offset, pageData, false)
 
 	// Read all serial type codes from the header
 	serialTypes := parseSerialTypes(offset, pageData, headerSize)
@@ -45,7 +45,7 @@ func parseSerialTypes(offset *uint16, pageData []byte, headerSize uint64) []uint
 
 	// Read serial types until we've consumed all bytes in the header (minus the size varint itself)
 	for totalBytesRead < headerSize-1 {
-		serialType, readBytes := GetVarInt(offset, pageData, false)
+		serialType, readBytes := ReadVarInt(offset, pageData, false)
 		serialTypes = append(serialTypes, serialType)
 		totalBytesRead += readBytes
 	}
@@ -75,7 +75,7 @@ func parseValueBySerialType(offset *uint16, pageData []byte, serialType uint64, 
 
 	case SerialTypeReserved:
 		// Reserved for internal use - read as varint but don't use the value
-		GetVarInt(offset, pageData, false)
+		ReadVarInt(offset, pageData, false)
 		return ""
 
 	default:

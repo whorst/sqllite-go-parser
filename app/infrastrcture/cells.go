@@ -8,8 +8,8 @@ import (
 	"strconv"
 )
 
-// GetCellsOfRecords processes all cells (records) in the database
-func GetCellsOfRecords(databaseInfo *models.DatabaseInfo, header []byte) {
+// ParseRecordCellData parses the cell data (headers and bodies) for all records in the database
+func ParseRecordCellData(databaseInfo *models.DatabaseInfo, header []byte) {
 	decoder := NewDecoder(databaseInfo.Encoding)
 
 	for _, record := range databaseInfo.Records {
@@ -22,16 +22,16 @@ func GetCellsOfRecords(databaseInfo *models.DatabaseInfo, header []byte) {
 
 // readCellHeaders parses the cell header (record size, row ID, header size, serial type codes)
 func readCellHeaders(currOffset *uint16, header []byte, record *models.Record) {
-	recordSize, _ := GetVarInt(currOffset, header, false)
-	rowId, _ := GetVarInt(currOffset, header, false)
+	recordSize, _ := ReadVarInt(currOffset, header, false)
+	rowId, _ := ReadVarInt(currOffset, header, false)
 
 	// headerSize is in RecordFormat and specifies the number of bytes in the header. This will tell you how many
 	// bytes are used to create a serial type code
-	headerSize, _ := GetVarInt(currOffset, header, false)
+	headerSize, _ := ReadVarInt(currOffset, header, false)
 	var totalBytesRead uint64 = 0
 	for totalBytesRead < headerSize-1 {
 		// Serial type codes indicate the data type of each column
-		serialTypeCode, readBytes := GetVarInt(currOffset, header, false)
+		serialTypeCode, readBytes := ReadVarInt(currOffset, header, false)
 		record.SerialTypeCodes = append(record.SerialTypeCodes, serialTypeCode)
 		totalBytesRead += readBytes
 	}

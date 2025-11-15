@@ -7,17 +7,17 @@ import (
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
-// GetDatabaseInfo parses the database header and first page header to extract database metadata
-func GetDatabaseInfo(header *[]byte) models.DatabaseInfo {
+// ParseDatabaseInfo parses the database header and first page header to extract database metadata
+func ParseDatabaseInfo(header *[]byte) models.DatabaseInfo {
 	databaseInfo := readDatabaseFileHeader(header)
-	tableAmount := readFirstPageHeader(header)
+	tableAmount := readTableCountFromFirstPage(header)
 	databaseInfo.TableAmount = tableAmount
 	return databaseInfo
 }
 
-// readFirstPageHeader reads the number of tables from the first page header
+// readTableCountFromFirstPage reads the number of tables from the first page header
 // The table size is located at offset 103-105 (after the 100-byte database header)
-func readFirstPageHeader(header *[]byte) uint16 {
+func readTableCountFromFirstPage(header *[]byte) uint16 {
 	var tableSize uint16
 	if err := binary.Read(bytes.NewReader((*header)[TableSizeOffset:TableSizeOffset+2]), binary.BigEndian, &tableSize); err != nil {
 		fmt.Println("Failed to read table size:", err)

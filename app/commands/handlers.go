@@ -17,8 +17,8 @@ func HandleDatabaseInfo(databaseInfo models.DatabaseInfo) {
 func HandleListTables(databaseInfo models.DatabaseInfo, filePath string) {
 	firstPage := infrastrcture.ReadPageAtOffset(filePath, 0, databaseInfo.PageSize)
 
-	infrastrcture.GetRecordsOfSqlLitePage(&databaseInfo, databaseInfo.TableAmount, &firstPage)
-	infrastrcture.GetCellsOfRecords(&databaseInfo, firstPage)
+	infrastrcture.ParseSchemaRecords(&databaseInfo, databaseInfo.TableAmount, &firstPage)
+	infrastrcture.ParseRecordCellData(&databaseInfo, firstPage)
 
 	for _, record := range databaseInfo.Records {
 		tableName := record.ColumnInfo[2]

@@ -23,15 +23,15 @@ func ReadDatabase(filePath string) models.DatabaseInfo {
 	// Read full first page (needed for .dbinfo to read page header, and for other commands)
 	firstPage := ReadPageAtOffset(filePath, 0, pageSize)
 
-	return GetDatabaseInfo(&firstPage)
+	return ParseDatabaseInfo(&firstPage)
 }
 
 // FindTableRecord finds a table record by name
 func FindTableRecord(databaseInfo models.DatabaseInfo, filePath string, tableName string) *models.Record {
 	firstPage := ReadPageAtOffset(filePath, 0, databaseInfo.PageSize)
 
-	GetRecordsOfSqlLitePage(&databaseInfo, databaseInfo.TableAmount, &firstPage)
-	GetCellsOfRecords(&databaseInfo, firstPage)
+	ParseSchemaRecords(&databaseInfo, databaseInfo.TableAmount, &firstPage)
+	ParseRecordCellData(&databaseInfo, firstPage)
 
 	return databaseInfo.GetRecord(tableName)
 }
@@ -43,7 +43,7 @@ func ReadTablePage(filePath string, databaseInfo models.DatabaseInfo, record mod
 
 	pageData := ReadPageAtOffset(filePath, pageOffset, databaseInfo.PageSize)
 
-	return GetBTreePage(pageData, databaseInfo, record)
+	return ParseBTreePage(pageData, databaseInfo, record)
 }
 
 // ReadPageAtOffset reads a page of data from a specific offset in the database file

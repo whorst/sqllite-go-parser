@@ -5,8 +5,8 @@ import (
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
-// GetBTreePage parses a B-tree page and extracts all cells with their payloads
-func GetBTreePage(pageData []byte, databaseInfo models.DatabaseInfo, record models.Record) *models.Page {
+// ParseBTreePage parses a B-tree page and extracts all cells with their payloads
+func ParseBTreePage(pageData []byte, databaseInfo models.DatabaseInfo, record models.Record) *models.Page {
 	page := &models.Page{
 		PageHeader: nil,
 		Cells:      []*models.Cell{},
@@ -80,8 +80,8 @@ func parseCellPayloads(pageData []byte, databaseInfo models.DatabaseInfo, page *
 		offsetPtr := &offset
 
 		// Read cell header: payload size (varint) and row ID (varint)
-		cell.TotalBytesOfPayload, _ = GetVarInt(offsetPtr, pageData, false)
-		cell.RowId, _ = GetVarInt(offsetPtr, pageData, false)
+		cell.TotalBytesOfPayload, _ = ReadVarInt(offsetPtr, pageData, false)
+		cell.RowId, _ = ReadVarInt(offsetPtr, pageData, false)
 
 		// Parse the cell payload (record data)
 		cell.Payload = ParseCellPayload(offsetPtr, pageData, decoder)
