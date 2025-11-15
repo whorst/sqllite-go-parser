@@ -2,6 +2,7 @@ package infrastrcture
 
 import (
 	"encoding/binary"
+	"github.com/codecrafters-io/sqlite-starter-go/app/infrastrcture/payload"
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
@@ -22,9 +23,8 @@ func GetBTreePage(pageData []byte, databaseInfo models.DatabaseInfo, record mode
 	// The cell pointer array immediately follows the B-tree page header
 	cellPointerArrayStart := pageStartOffset + PageHeaderSize
 	parseCellPointers(pageData, pageHeader, cellPointerArrayStart, page, pageStartOffset)
-	
 	parseCellPayloads(pageData, databaseInfo, page)
-	
+
 	return page
 }
 
@@ -52,17 +52,17 @@ func parseBTreePageHeader(pageData []byte, startOffset int) *models.PageHeader {
 // parseCellPointers reads the cell pointer array and creates Cell objects with their offsets
 func parseCellPointers(pageData []byte, pageHeader *models.PageHeader, cellPointerArrayStart int, page *models.Page, pageStartOffset int) {
 	cellPointerOffset := cellPointerArrayStart
-	
+
 	for i := uint16(0); i < pageHeader.NumberOfCells; i++ {
 		// Cell pointer is a 16-bit offset relative to the start of the page
 		cellRelativeOffset := readUint16(pageData, cellPointerOffset)
 		// Convert to absolute offset within the pageData buffer
 		cellAbsoluteOffset := uint16(pageStartOffset) + cellRelativeOffset
-		
+
 		page.Cells = append(page.Cells, &models.Cell{
 			Offset: cellAbsoluteOffset,
 		})
-		
+
 		cellPointerOffset += 2 // Each cell pointer is 2 bytes
 	}
 }
@@ -70,22 +70,22 @@ func parseCellPointers(pageData []byte, pageHeader *models.PageHeader, cellPoint
 // parseCellPayloads reads and parses the payload for each cell
 func parseCellPayloads(pageData []byte, databaseInfo models.DatabaseInfo, page *models.Page) {
 	decoder := NewDecoder(databaseInfo.Encoding)
-	
+
 	for _, cell := range page.Cells {
 		if cell.Offset >= uint16(len(pageData)) {
 			continue // Skip invalid offsets
 		}
-		
+
 		// Make a copy of the offset so we don't modify the original
 		offset := cell.Offset
 		offsetPtr := &offset
-		
+
 		// Read cell header: payload size (varint) and row ID (varint)
-		cell.TotalBytesOfPayload, _ = getVarInt(offsetPtr, pageData, false)
-		cell.RowId, _ = getVarInt(offsetPtr, pageData, false)
-		
+		cell.TotalBytesOfPayload, _ = GetVarInt(offsetPtr, pageData, false)
+		cell.RowId, _ = GetVarInt(offsetPtr, pageData, false)
+
 		// Parse the cell payload (record data)
-		cell.Payload = ParseCellPayload(offsetPtr, pageData, decoder)
+		cell.Payload = payload.ParseCellPayload(offsetPtr, pageData, decoder)
 	}
 }
 

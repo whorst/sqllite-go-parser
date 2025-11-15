@@ -7,8 +7,8 @@ import (
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
-// readSqlLitePage parses the SQLite page structure and populates records in databaseInfo
-func ReadSqlLitePage(databaseInfo *models.DatabaseInfo, numberOfCells uint16, header *[]byte) {
+// GetRecordsOfSqlLitePage parses the SQLite page structure and populates records in databaseInfo
+func GetRecordsOfSqlLitePage(databaseInfo *models.DatabaseInfo, numberOfCells uint16, header *[]byte) {
 	// How many bytes? Starting at 108
 	retVal := make([]uint16, 0)
 	var offset uint16

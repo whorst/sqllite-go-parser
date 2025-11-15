@@ -4,12 +4,13 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"github.com/codecrafters-io/sqlite-starter-go/app/infrastrcture/payload"
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 	"strconv"
 )
 
-// ReadCells processes all cells (records) in the database
-func ReadCells(databaseInfo *models.DatabaseInfo, header []byte) {
+// GetCellsOfRecords processes all cells (records) in the database
+func GetCellsOfRecords(databaseInfo *models.DatabaseInfo, header []byte) {
 	decoder := NewDecoder(databaseInfo.Encoding)
 
 	for _, record := range databaseInfo.Records {
@@ -22,16 +23,16 @@ func ReadCells(databaseInfo *models.DatabaseInfo, header []byte) {
 
 // readCellHeaders parses the cell header (record size, row ID, header size, serial type codes)
 func readCellHeaders(currOffset *uint16, header []byte, record *models.Record) {
-	recordSize, _ := getVarInt(currOffset, header, false)
-	rowId, _ := getVarInt(currOffset, header, false)
+	recordSize, _ := GetVarInt(currOffset, header, false)
+	rowId, _ := GetVarInt(currOffset, header, false)
 
 	// headerSize is in RecordFormat and specifies the number of bytes in the header. This will tell you how many
 	// bytes are used to create a serial type code
-	headerSize, _ := getVarInt(currOffset, header, false)
+	headerSize, _ := GetVarInt(currOffset, header, false)
 	var totalBytesRead uint64 = 0
 	for totalBytesRead < headerSize-1 {
 		// Serial type codes indicate the data type of each column
-		serialTypeCode, readBytes := getVarInt(currOffset, header, false)
+		serialTypeCode, readBytes := GetVarInt(currOffset, header, false)
 		record.SerialTypeCodes = append(record.SerialTypeCodes, serialTypeCode)
 		totalBytesRead += readBytes
 	}
@@ -45,7 +46,7 @@ func readCellHeaders(currOffset *uint16, header []byte, record *models.Record) {
 func readCellBodies(currOffset *uint16, header []byte, record *models.Record, decoder Decoder) {
 	for _, serialTypeCode := range record.SerialTypeCodes {
 		switch serialTypeCode {
-		case SerialTypeInt1:
+		case payload.SerialTypeInt1:
 			// 1-byte signed integer
 			var value uint8
 			if err := binary.Read(bytes.NewReader(header[*currOffset:*currOffset+1]), binary.BigEndian, &value); err != nil {
@@ -55,7 +56,7 @@ func readCellBodies(currOffset *uint16, header []byte, record *models.Record, de
 			*currOffset += 1
 		default:
 			// Text or BLOB: (N-13)/2 bytes for text (odd N), (N-12)/2 bytes for BLOB (even N)
-			var lengthOfDataInBytes = (uint16(serialTypeCode) - SerialTypeTextBase) / 2
+			var lengthOfDataInBytes = (uint16(serialTypeCode) - payload.SerialTypeTextBase) / 2
 			currentTextBytes := header[*currOffset : *currOffset+lengthOfDataInBytes]
 			retString := decoder.Decode(currentTextBytes)
 			record.ColumnInfo = append(record.ColumnInfo, retString)

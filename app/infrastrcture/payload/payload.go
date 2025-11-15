@@ -1,21 +1,22 @@
-package infrastrcture
+package payload
 
 import (
+	"github.com/codecrafters-io/sqlite-starter-go/app/infrastrcture"
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
 // ParseCellPayload parses a cell's payload (record data) from the page data
 // Returns a Payload struct containing the column values and metadata
-func ParseCellPayload(offset *uint16, pageData []byte, decoder Decoder) *models.Payload {
+func ParseCellPayload(offset *uint16, pageData []byte, decoder infrastrcture.Decoder) *models.Payload {
 	// Read the header size varint - this tells us total bytes in header including this varint
-	headerSize, _ := getVarInt(offset, pageData, false)
+	headerSize, _ := infrastrcture.GetVarInt(offset, pageData, false)
 
 	// Read all serial type codes from the header
 	serialTypes := parseSerialTypes(offset, pageData, headerSize)
-	
+
 	// Parse the actual column values based on the serial types
 	columnValues := parseColumnValues(offset, pageData, serialTypes, decoder)
-	
+
 	return &models.Payload{
 		ColumnValues: columnValues,
 		HeaderSize:   headerSize,
@@ -27,52 +28,52 @@ func ParseCellPayload(offset *uint16, pageData []byte, decoder Decoder) *models.
 func parseSerialTypes(offset *uint16, pageData []byte, headerSize uint64) []uint64 {
 	serialTypes := []uint64{}
 	var totalBytesRead uint64 = 0
-	
+
 	// Read serial types until we've consumed all bytes in the header (minus the size varint itself)
 	for totalBytesRead < headerSize-1 {
-		serialType, readBytes := getVarInt(offset, pageData, false)
+		serialType, readBytes := infrastrcture.GetVarInt(offset, pageData, false)
 		serialTypes = append(serialTypes, serialType)
 		totalBytesRead += readBytes
 	}
-	
+
 	return serialTypes
 }
 
 // parseColumnValues parses the actual column values based on their serial types
-func parseColumnValues(offset *uint16, pageData []byte, serialTypes []uint64, decoder Decoder) []string {
+func parseColumnValues(offset *uint16, pageData []byte, serialTypes []uint64, decoder infrastrcture.Decoder) []string {
 	columnValues := []string{}
 
 	for _, serialType := range serialTypes {
 		value := parseValueBySerialType(offset, pageData, serialType, decoder)
 		columnValues = append(columnValues, value)
 	}
-	
+
 	return columnValues
 }
 
 // parseValueBySerialType parses a single value based on its serial type code
-func parseValueBySerialType(offset *uint16, pageData []byte, serialType uint64, decoder Decoder) string {
+func parseValueBySerialType(offset *uint16, pageData []byte, serialType uint64, decoder infrastrcture.Decoder) string {
 	switch serialType {
 	case SerialTypeNULL, SerialTypeZero, SerialTypeOne, SerialTypeEmptyString, SerialTypeEmptyBlob:
 		// Zero-byte values: NULL, 0, 1, empty string, empty blob
 		// We append empty string to maintain correct index mapping with column positions
 		return ""
-		
+
 	case SerialTypeReserved:
 		// Reserved for internal use - read as varint but don't use the value
-		getVarInt(offset, pageData, false)
+		infrastrcture.GetVarInt(offset, pageData, false)
 		return ""
-		
+
 	default:
 		return parseVariableLengthValue(offset, pageData, serialType, decoder)
 	}
 }
 
 // parseVariableLengthValue parses BLOB or text values based on serial type
-func parseVariableLengthValue(offset *uint16, pageData []byte, serialType uint64, decoder Decoder) string {
+func parseVariableLengthValue(offset *uint16, pageData []byte, serialType uint64, decoder infrastrcture.Decoder) string {
 	var dataLength uint16
 	var isText bool
-	
+
 	if serialType%2 == 0 {
 		// BLOB: (N-12)/2 bytes
 		dataLength = (uint16(serialType) - SerialTypeBlobBase) / 2
@@ -82,17 +83,17 @@ func parseVariableLengthValue(offset *uint16, pageData []byte, serialType uint64
 		dataLength = (uint16(serialType) - SerialTypeTextBase) / 2
 		isText = true
 	}
-	
+
 	// Bounds check
 	if *offset >= uint16(len(pageData)) || *offset+dataLength > uint16(len(pageData)) {
 		// Bounds check failed - return empty string to maintain array length
 		return ""
 	}
-	
+
 	// Extract the data bytes
 	dataBytes := pageData[*offset : *offset+dataLength]
 	*offset += dataLength
-	
+
 	// Decode if it's text, otherwise return as raw string
 	if isText {
 		return decoder.Decode(dataBytes)

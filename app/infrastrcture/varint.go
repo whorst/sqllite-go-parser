@@ -6,8 +6,8 @@ import (
 	"fmt"
 )
 
-// getVarInt reads a variable-length integer from the header
-func getVarInt(offset *uint16, header []byte, shouldLog bool) (uint64, uint64) {
+// GetVarInt reads a variable-length integer from the header
+func GetVarInt(offset *uint16, header []byte, shouldLog bool) (uint64, uint64) {
 	var headerSize byte
 	mostSignificantBit := 1
 	var total uint64 = 0
