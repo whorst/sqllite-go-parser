@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/codecrafters-io/sqlite-starter-go/app/infrastrcture"
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
+	"io"
 	"log"
 	"os"
 	"strings"
@@ -93,8 +94,11 @@ func readDatabaseFile(databaseFilePath string, header []byte) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	_, err = databaseFile.Read(header)
-	if err != nil {
+	defer databaseFile.Close()
+	
+	// Read the full buffer - use io.ReadFull to ensure we read exactly len(header) bytes
+	_, err = io.ReadFull(databaseFile, header)
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
 		log.Fatal(err)
 	}
 }

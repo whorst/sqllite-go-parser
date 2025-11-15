@@ -1,7 +1,6 @@
 package infrastrcture
 
 import (
-	"fmt"
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
@@ -47,10 +46,10 @@ func readPayloadSerialType(currOffset *uint16, header []byte, serialTypes []uint
 			if currSerialTypeCode%2 == 0 {
 				// BLOB: (N-12)/2 bytes
 				var lengthOfDataInBytes = (uint16(currSerialTypeCode) - 12) / 2
-				if *currOffset+lengthOfDataInBytes > uint16(len(header)) {
-					fmt.Printf("ERROR: Bounds check failed - offset: %d, length: %d, header len: %d, serialType: %d\n",
-						*currOffset, lengthOfDataInBytes, len(header), currSerialTypeCode)
-					return ret
+				if *currOffset >= uint16(len(header)) || *currOffset+lengthOfDataInBytes > uint16(len(header)) {
+					// Bounds check failed - append empty string to maintain array length
+					ret = append(ret, "")
+					continue
 				}
 				currentTextBytes := header[*currOffset : *currOffset+lengthOfDataInBytes]
 				ret = append(ret, string(currentTextBytes))
@@ -58,10 +57,10 @@ func readPayloadSerialType(currOffset *uint16, header []byte, serialTypes []uint
 			} else {
 				// Text: (N-13)/2 bytes
 				var lengthOfDataInBytes = (uint16(currSerialTypeCode) - 13) / 2
-				if *currOffset+lengthOfDataInBytes > uint16(len(header)) {
-					fmt.Printf("ERROR: Bounds check failed - offset: %d, length: %d, header len: %d, serialType: %d\n",
-						*currOffset, lengthOfDataInBytes, len(header), currSerialTypeCode)
-					return ret
+				if *currOffset >= uint16(len(header)) || *currOffset+lengthOfDataInBytes > uint16(len(header)) {
+					// Bounds check failed - append empty string to maintain array length
+					ret = append(ret, "")
+					continue
 				}
 				currentTextBytes := header[*currOffset : *currOffset+lengthOfDataInBytes]
 				retString := decoder.Decode(currentTextBytes)
