@@ -2,7 +2,6 @@ package infrastrcture
 
 import (
 	"encoding/binary"
-	"github.com/codecrafters-io/sqlite-starter-go/app/infrastrcture/payload"
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
@@ -85,7 +84,7 @@ func parseCellPayloads(pageData []byte, databaseInfo models.DatabaseInfo, page *
 		cell.RowId, _ = GetVarInt(offsetPtr, pageData, false)
 
 		// Parse the cell payload (record data)
-		cell.Payload = payload.ParseCellPayload(offsetPtr, pageData, decoder)
+		cell.Payload = ParseCellPayload(offsetPtr, pageData, decoder)
 	}
 }
 

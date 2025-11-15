@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
-	"github.com/codecrafters-io/sqlite-starter-go/app/infrastrcture/payload"
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 	"strconv"
 )
@@ -46,7 +45,7 @@ func readCellHeaders(currOffset *uint16, header []byte, record *models.Record) {
 func readCellBodies(currOffset *uint16, header []byte, record *models.Record, decoder Decoder) {
 	for _, serialTypeCode := range record.SerialTypeCodes {
 		switch serialTypeCode {
-		case payload.SerialTypeInt1:
+		case SerialTypeInt1:
 			// 1-byte signed integer
 			var value uint8
 			if err := binary.Read(bytes.NewReader(header[*currOffset:*currOffset+1]), binary.BigEndian, &value); err != nil {
@@ -56,7 +55,7 @@ func readCellBodies(currOffset *uint16, header []byte, record *models.Record, de
 			*currOffset += 1
 		default:
 			// Text or BLOB: (N-13)/2 bytes for text (odd N), (N-12)/2 bytes for BLOB (even N)
-			var lengthOfDataInBytes = (uint16(serialTypeCode) - payload.SerialTypeTextBase) / 2
+			var lengthOfDataInBytes = (uint16(serialTypeCode) - SerialTypeTextBase) / 2
 			currentTextBytes := header[*currOffset : *currOffset+lengthOfDataInBytes]
 			retString := decoder.Decode(currentTextBytes)
 			record.ColumnInfo = append(record.ColumnInfo, retString)

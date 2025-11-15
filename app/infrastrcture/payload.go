@@ -1,15 +1,29 @@
-package payload
+package infrastrcture
 
 import (
-	"github.com/codecrafters-io/sqlite-starter-go/app/infrastrcture"
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
+)
+
+// Serial type code constants for SQLite record format
+const (
+	SerialTypeNULL        = 0  // NULL value
+	SerialTypeZero        = 8  // 0 (zero)
+	SerialTypeOne         = 9  // 1 (one)
+	SerialTypeEmptyString = 12 // Empty string
+	SerialTypeEmptyBlob   = 13 // Empty blob
+	SerialTypeReserved    = 10 // Reserved for internal use
+
+	// Serial type calculation constants
+	SerialTypeBlobBase = 12 // BLOB: (N-12)/2 bytes (for even N >= 12)
+	SerialTypeTextBase = 13 // Text: (N-13)/2 bytes (for odd N >= 13)
+	SerialTypeInt1     = 1  // 1-byte signed integer
 )
 
 // ParseCellPayload parses a cell's payload (record data) from the page data
 // Returns a Payload struct containing the column values and metadata
-func ParseCellPayload(offset *uint16, pageData []byte, decoder infrastrcture.Decoder) *models.Payload {
+func ParseCellPayload(offset *uint16, pageData []byte, decoder Decoder) *models.Payload {
 	// Read the header size varint - this tells us total bytes in header including this varint
-	headerSize, _ := infrastrcture.GetVarInt(offset, pageData, false)
+	headerSize, _ := GetVarInt(offset, pageData, false)
 
 	// Read all serial type codes from the header
 	serialTypes := parseSerialTypes(offset, pageData, headerSize)
@@ -31,7 +45,7 @@ func parseSerialTypes(offset *uint16, pageData []byte, headerSize uint64) []uint
 
 	// Read serial types until we've consumed all bytes in the header (minus the size varint itself)
 	for totalBytesRead < headerSize-1 {
-		serialType, readBytes := infrastrcture.GetVarInt(offset, pageData, false)
+		serialType, readBytes := GetVarInt(offset, pageData, false)
 		serialTypes = append(serialTypes, serialType)
 		totalBytesRead += readBytes
 	}
@@ -40,7 +54,7 @@ func parseSerialTypes(offset *uint16, pageData []byte, headerSize uint64) []uint
 }
 
 // parseColumnValues parses the actual column values based on their serial types
-func parseColumnValues(offset *uint16, pageData []byte, serialTypes []uint64, decoder infrastrcture.Decoder) []string {
+func parseColumnValues(offset *uint16, pageData []byte, serialTypes []uint64, decoder Decoder) []string {
 	columnValues := []string{}
 
 	for _, serialType := range serialTypes {
@@ -52,7 +66,7 @@ func parseColumnValues(offset *uint16, pageData []byte, serialTypes []uint64, de
 }
 
 // parseValueBySerialType parses a single value based on its serial type code
-func parseValueBySerialType(offset *uint16, pageData []byte, serialType uint64, decoder infrastrcture.Decoder) string {
+func parseValueBySerialType(offset *uint16, pageData []byte, serialType uint64, decoder Decoder) string {
 	switch serialType {
 	case SerialTypeNULL, SerialTypeZero, SerialTypeOne, SerialTypeEmptyString, SerialTypeEmptyBlob:
 		// Zero-byte values: NULL, 0, 1, empty string, empty blob
@@ -61,7 +75,7 @@ func parseValueBySerialType(offset *uint16, pageData []byte, serialType uint64, 
 
 	case SerialTypeReserved:
 		// Reserved for internal use - read as varint but don't use the value
-		infrastrcture.GetVarInt(offset, pageData, false)
+		GetVarInt(offset, pageData, false)
 		return ""
 
 	default:
@@ -70,7 +84,7 @@ func parseValueBySerialType(offset *uint16, pageData []byte, serialType uint64, 
 }
 
 // parseVariableLengthValue parses BLOB or text values based on serial type
-func parseVariableLengthValue(offset *uint16, pageData []byte, serialType uint64, decoder infrastrcture.Decoder) string {
+func parseVariableLengthValue(offset *uint16, pageData []byte, serialType uint64, decoder Decoder) string {
 	var dataLength uint16
 	var isText bool
 
@@ -100,3 +114,4 @@ func parseVariableLengthValue(offset *uint16, pageData []byte, serialType uint64
 	}
 	return string(dataBytes)
 }
+

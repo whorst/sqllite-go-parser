@@ -3,7 +3,6 @@ package commands
 import (
 	"fmt"
 	"github.com/codecrafters-io/sqlite-starter-go/app/infrastrcture"
-	"github.com/codecrafters-io/sqlite-starter-go/app/infrastrcture/fileio"
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 	"strings"
 )
@@ -16,7 +15,7 @@ func HandleDatabaseInfo(databaseInfo models.DatabaseInfo) {
 
 // HandleListTables lists all tables in the database
 func HandleListTables(databaseInfo models.DatabaseInfo, filePath string) {
-	firstPage := fileio.ReadPageAtOffset(filePath, 0, databaseInfo.PageSize)
+	firstPage := infrastrcture.ReadPageAtOffset(filePath, 0, databaseInfo.PageSize)
 
 	infrastrcture.GetRecordsOfSqlLitePage(&databaseInfo, databaseInfo.TableAmount, &firstPage)
 	infrastrcture.GetCellsOfRecords(&databaseInfo, firstPage)
