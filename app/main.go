@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/binary"
 	"fmt"
 	"github.com/codecrafters-io/sqlite-starter-go/app/infrastrcture"
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
@@ -17,7 +19,6 @@ func main() {
 	defer recover()
 	databaseFilePath := os.Args[1]
 	command := os.Args[2]
-	header := make([]byte, 4096)
 	allWords := strings.Fields(command)
 	if len(allWords) >= 4 {
 		if strings.ToLower(allWords[1]) == "count(*)" {
@@ -27,6 +28,16 @@ func main() {
 		}
 	}
 
+	// Read the page size first to know how much to read
+	pageSizeHeader := make([]byte, 100)
+	readDatabaseFile(databaseFilePath, pageSizeHeader)
+	var pageSize uint16
+	if err := binary.Read(bytes.NewReader(pageSizeHeader[16:18]), binary.BigEndian, &pageSize); err != nil {
+		log.Fatal(err)
+	}
+	
+	// Read a full page (needed for .dbinfo to read page header, and for other commands)
+	header := make([]byte, pageSize)
 	readDatabaseFile(databaseFilePath, header)
 	databaseInfo := infrastrcture.GetDatabaseInfo(&header)
 
@@ -110,7 +121,7 @@ func readDatabaseFileAtOffset(databaseFilePath string, header []byte, offset int
 	// Read the full buffer - use io.ReadFull to ensure we read exactly len(header) bytes
 	_, err = io.ReadFull(databaseFile, header)
 	if err != nil {
-		// If we can't read a full page, that's an error
+		// If we can't read the full buffer, that's an error
 		log.Fatal(err)
 	}
 }
