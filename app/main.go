@@ -71,6 +71,10 @@ func main() {
 		if record == nil {
 			return
 		}
+		fmt.Println(">>>>>>>>>>> Table Name ", record.GetTableName())
+		for _, col := range record.GetColumns() {
+			fmt.Printf(">>>>>>>>>>> Column %+v \n", col)
+		}
 
 		column = record.GetColumn(columnToFind)
 		if column == nil {
@@ -100,13 +104,13 @@ func readDatabaseFileAtOffset(databaseFilePath string, header []byte, offset int
 		log.Fatal(err)
 	}
 	defer databaseFile.Close()
-	
+
 	// Seek to the correct offset
 	_, err = databaseFile.Seek(offset, 0)
 	if err != nil {
 		log.Fatal(err)
 	}
-	
+
 	// Read the full buffer - use io.ReadFull to ensure we read exactly len(header) bytes
 	_, err = io.ReadFull(databaseFile, header)
 	if err != nil {
