@@ -46,26 +46,56 @@ func HandleCountQuery(databaseInfo models.DatabaseInfo, filePath string, query s
 	fmt.Println(len(page.Cells))
 }
 
-// HandleColumnQuery handles SELECT column FROM table queries
+// HandleColumnQuery handles SELECT column(s) FROM table queries
 func HandleColumnQuery(databaseInfo models.DatabaseInfo, filePath string, query string) {
-	words := strings.Fields(query)
-	if len(words) < 4 {
+	// Parse the query to extract column names and table name
+	// Format: "SELECT col1, col2, ... FROM table"
+	upperQuery := strings.ToUpper(query)
+	selectIdx := strings.Index(upperQuery, "SELECT")
+	fromIdx := strings.Index(upperQuery, "FROM")
+	
+	if selectIdx == -1 || fromIdx == -1 || fromIdx <= selectIdx {
 		return
 	}
-
-	tableName := words[3]
-	columnName := words[1]
+	
+	// Extract the column list (between SELECT and FROM)
+	columnList := strings.TrimSpace(query[selectIdx+6 : fromIdx])
+	tableName := strings.TrimSpace(query[fromIdx+4:])
+	
+	// Split column names by comma
+	columnNames := []string{}
+	for _, col := range strings.Split(columnList, ",") {
+		col = strings.TrimSpace(col)
+		if col != "" {
+			columnNames = append(columnNames, col)
+		}
+	}
+	
+	if len(columnNames) == 0 {
+		return
+	}
 
 	record := infrastrcture.FindTableRecord(databaseInfo, filePath, tableName)
 	if record == nil {
 		return
 	}
 
-	column := record.GetColumn(columnName)
-	if column == nil {
-		return
+	// Get all requested columns
+	columns := []models.Column{}
+	for _, columnName := range columnNames {
+		column := record.GetColumn(columnName)
+		if column == nil {
+			return // Return early if any column is not found
+		}
+		columns = append(columns, *column)
 	}
 
 	page := infrastrcture.ReadTablePage(filePath, databaseInfo, *record)
-	page.PrintValuesOfColumn(*column)
+	
+	// If only one column, use the single column method for backward compatibility
+	if len(columns) == 1 {
+		page.PrintValuesOfColumn(columns[0])
+	} else {
+		page.PrintValuesOfColumns(columns)
+	}
 }
