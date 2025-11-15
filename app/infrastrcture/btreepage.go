@@ -25,15 +25,17 @@ func GetBTreePage(pageHeader []byte, databaseInfo models.DatabaseInfo, record mo
 
 func GetBtreeCellsPayload(pageHeader []byte, databaseInfo models.DatabaseInfo, BTreePage *models.Page) {
 	for _, currCell := range BTreePage.Cells {
-		offsetCopy := &currCell.Offset
+		// Make a copy of the offset so we don't modify the original stored offset
+		offset := currCell.Offset
+		offsetPtr := &offset
 		// A varint which is the total number of bytes of payload, including any overflow
-		totalByteOfPayload, _ := getVarInt(offsetCopy, pageHeader, false)
-		rowId, _ := getVarInt(offsetCopy, pageHeader, false)
+		totalByteOfPayload, _ := getVarInt(offsetPtr, pageHeader, false)
+		rowId, _ := getVarInt(offsetPtr, pageHeader, false)
 		currCell.TotalBytesOfPayload = totalByteOfPayload
 		currCell.RowId = rowId
 
 		decoder := Decoder{Encoding: databaseInfo.Encoding}
-		payload := GetPayloadOfCell(offsetCopy, pageHeader, decoder)
+		payload := GetPayloadOfCell(offsetPtr, pageHeader, decoder)
 		currCell.Payload = payload
 	}
 }
