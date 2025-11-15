@@ -7,35 +7,55 @@ import (
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
+// GetDatabaseInfo parses the database header and first page header to extract database metadata
 func GetDatabaseInfo(header *[]byte) models.DatabaseInfo {
-	databaseInfo := readFileHeader(header)
-	tableAmount := readPageHeader(header)
+	databaseInfo := readDatabaseFileHeader(header)
+	tableAmount := readFirstPageHeader(header)
 	databaseInfo.TableAmount = tableAmount
 	return databaseInfo
 }
 
-func readPageHeader(header *[]byte) uint16 {
-	// 8-12 bytes after the file header starting at 100
+// readFirstPageHeader reads the number of tables from the first page header
+// The table size is located at offset 103-105 (after the 100-byte database header)
+func readFirstPageHeader(header *[]byte) uint16 {
 	var tableSize uint16
-	if err := binary.Read(bytes.NewReader((*header)[103:105]), binary.BigEndian, &tableSize); err != nil {
-		fmt.Println("Failed to read integer:", err)
+	if err := binary.Read(bytes.NewReader((*header)[TableSizeOffset:TableSizeOffset+2]), binary.BigEndian, &tableSize); err != nil {
+		fmt.Println("Failed to read table size:", err)
 		return 0
 	}
 	return tableSize
 }
 
-func readFileHeader(header *[]byte) models.DatabaseInfo {
-	// First 100 Bytes
-	var pageSize uint16
-	if err := binary.Read(bytes.NewReader((*header)[16:18]), binary.BigEndian, &pageSize); err != nil {
-		fmt.Println("Failed to read integer:", err)
-		return models.DatabaseInfo{}
+// readDatabaseFileHeader reads the database file header (first 100 bytes)
+// Extracts page size and text encoding
+func readDatabaseFileHeader(header *[]byte) models.DatabaseInfo {
+	pageSize := readUint16FromBytes(*header, PageSizeOffset)
+	encoding := readUint32FromBytes(*header, EncodingOffset)
+	
+	return models.DatabaseInfo{
+		PageSize:    pageSize,
+		Encoding:    encoding,
+		TableAmount: 0,
+		Records:     []*models.Record{},
 	}
+}
 
-	var encoding uint32
-	if err := binary.Read(bytes.NewReader((*header)[56:60]), binary.BigEndian, &encoding); err != nil {
-		fmt.Println("Failed to read integer:", err)
-		return models.DatabaseInfo{}
+// readUint16FromBytes reads a 16-bit unsigned integer from bytes at the given offset
+func readUint16FromBytes(data []byte, offset int) uint16 {
+	var value uint16
+	if err := binary.Read(bytes.NewReader(data[offset:offset+2]), binary.BigEndian, &value); err != nil {
+		fmt.Println("Failed to read uint16:", err)
+		return 0
 	}
-	return models.DatabaseInfo{pageSize, encoding, 0, []*models.Record{}}
+	return value
+}
+
+// readUint32FromBytes reads a 32-bit unsigned integer from bytes at the given offset
+func readUint32FromBytes(data []byte, offset int) uint32 {
+	var value uint32
+	if err := binary.Read(bytes.NewReader(data[offset:offset+4]), binary.BigEndian, &value); err != nil {
+		fmt.Println("Failed to read uint32:", err)
+		return 0
+	}
+	return value
 }

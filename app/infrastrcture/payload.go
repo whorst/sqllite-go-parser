@@ -4,69 +4,98 @@ import (
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
-func GetPayloadOfCell(offset *uint16, header []byte, decoder Decoder) *models.Payload {
+// ParseCellPayload parses a cell's payload (record data) from the page data
+// Returns a Payload struct containing the column values and metadata
+func ParseCellPayload(offset *uint16, pageData []byte, decoder Decoder) *models.Payload {
 	// Read the header size varint - this tells us total bytes in header including this varint
-	headerSize, _ := getVarInt(offset, header, false)
+	headerSize, _ := getVarInt(offset, pageData, false)
 
+	// Read all serial type codes from the header
+	serialTypes := parseSerialTypes(offset, pageData, headerSize)
+	
+	// Parse the actual column values based on the serial types
+	columnValues := parseColumnValues(offset, pageData, serialTypes, decoder)
+	
+	return &models.Payload{
+		ColumnValues: columnValues,
+		HeaderSize:   headerSize,
+		SerialTypes:  serialTypes,
+	}
+}
+
+// parseSerialTypes reads all serial type codes from the record header
+func parseSerialTypes(offset *uint16, pageData []byte, headerSize uint64) []uint64 {
 	serialTypes := []uint64{}
-
-	// Read serial types until we've consumed all bytes in the header (minus the size varint itself)
 	var totalBytesRead uint64 = 0
+	
+	// Read serial types until we've consumed all bytes in the header (minus the size varint itself)
 	for totalBytesRead < headerSize-1 {
-		serialType, readBytes := getVarInt(offset, header, false)
+		serialType, readBytes := getVarInt(offset, pageData, false)
 		serialTypes = append(serialTypes, serialType)
 		totalBytesRead += readBytes
 	}
-	colValuesOfRow := GetColumnValuesOfRow(offset, serialTypes, header, decoder)
-	return &models.Payload{ColumnValues: colValuesOfRow, HeaderSize: headerSize, SerialTypes: serialTypes}
+	
+	return serialTypes
 }
 
-func GetColumnValuesOfRow(offset *uint16, serialTypes []uint64, header []byte, decoder Decoder) []string {
-	columnValues := readPayloadSerialType(offset, header, serialTypes, decoder)
+// parseColumnValues parses the actual column values based on their serial types
+func parseColumnValues(offset *uint16, pageData []byte, serialTypes []uint64, decoder Decoder) []string {
+	columnValues := []string{}
+
+	for _, serialType := range serialTypes {
+		value := parseValueBySerialType(offset, pageData, serialType, decoder)
+		columnValues = append(columnValues, value)
+	}
+	
 	return columnValues
 }
 
-func readPayloadSerialType(currOffset *uint16, header []byte, serialTypes []uint64, decoder Decoder) []string {
-	ret := []string{}
-
-	for _, currSerialTypeCode := range serialTypes {
-		switch currSerialTypeCode {
-		case 0, 8, 9, 12, 13:
-			// Zero-byte values: NULL (0), 0 (8), 1 (9), empty string (12), empty blob (13)
-			// We still append to maintain correct index mapping with column positions
-			ret = append(ret, "")
-		case 10:
-			// Reserved for internal use - read as varint
-			getVarInt(currOffset, header, false)
-			ret = append(ret, "")
-
-		default:
-			if currSerialTypeCode%2 == 0 {
-				// BLOB: (N-12)/2 bytes
-				var lengthOfDataInBytes = (uint16(currSerialTypeCode) - 12) / 2
-				if *currOffset >= uint16(len(header)) || *currOffset+lengthOfDataInBytes > uint16(len(header)) {
-					// Bounds check failed - append empty string to maintain array length
-					ret = append(ret, "")
-					continue
-				}
-				currentTextBytes := header[*currOffset : *currOffset+lengthOfDataInBytes]
-				ret = append(ret, string(currentTextBytes))
-				*currOffset += lengthOfDataInBytes
-			} else {
-				// Text: (N-13)/2 bytes
-				var lengthOfDataInBytes = (uint16(currSerialTypeCode) - 13) / 2
-				if *currOffset >= uint16(len(header)) || *currOffset+lengthOfDataInBytes > uint16(len(header)) {
-					// Bounds check failed - append empty string to maintain array length
-					ret = append(ret, "")
-					continue
-				}
-				currentTextBytes := header[*currOffset : *currOffset+lengthOfDataInBytes]
-				retString := decoder.Decode(currentTextBytes)
-				ret = append(ret, retString)
-				*currOffset += lengthOfDataInBytes
-			}
-		}
-
+// parseValueBySerialType parses a single value based on its serial type code
+func parseValueBySerialType(offset *uint16, pageData []byte, serialType uint64, decoder Decoder) string {
+	switch serialType {
+	case SerialTypeNULL, SerialTypeZero, SerialTypeOne, SerialTypeEmptyString, SerialTypeEmptyBlob:
+		// Zero-byte values: NULL, 0, 1, empty string, empty blob
+		// We append empty string to maintain correct index mapping with column positions
+		return ""
+		
+	case SerialTypeReserved:
+		// Reserved for internal use - read as varint but don't use the value
+		getVarInt(offset, pageData, false)
+		return ""
+		
+	default:
+		return parseVariableLengthValue(offset, pageData, serialType, decoder)
 	}
-	return ret
+}
+
+// parseVariableLengthValue parses BLOB or text values based on serial type
+func parseVariableLengthValue(offset *uint16, pageData []byte, serialType uint64, decoder Decoder) string {
+	var dataLength uint16
+	var isText bool
+	
+	if serialType%2 == 0 {
+		// BLOB: (N-12)/2 bytes
+		dataLength = (uint16(serialType) - SerialTypeBlobBase) / 2
+		isText = false
+	} else {
+		// Text: (N-13)/2 bytes
+		dataLength = (uint16(serialType) - SerialTypeTextBase) / 2
+		isText = true
+	}
+	
+	// Bounds check
+	if *offset >= uint16(len(pageData)) || *offset+dataLength > uint16(len(pageData)) {
+		// Bounds check failed - return empty string to maintain array length
+		return ""
+	}
+	
+	// Extract the data bytes
+	dataBytes := pageData[*offset : *offset+dataLength]
+	*offset += dataLength
+	
+	// Decode if it's text, otherwise return as raw string
+	if isText {
+		return decoder.Decode(dataBytes)
+	}
+	return string(dataBytes)
 }

@@ -8,13 +8,13 @@ import (
 	"strconv"
 )
 
-// readCells processes all cells (records) in the database
+// ReadCells processes all cells (records) in the database
 func ReadCells(databaseInfo *models.DatabaseInfo, header []byte) {
-	decoder := Decoder{Encoding: databaseInfo.Encoding}
+	decoder := NewDecoder(databaseInfo.Encoding)
 
 	for _, record := range databaseInfo.Records {
-		//Cells consist of a record size, a rowID (both VarInts) and a Record in Record format
-		var currOffset = record.RecordOffset
+		// Cells consist of a record size, a rowID (both VarInts) and a Record in Record format
+		currOffset := record.RecordOffset
 		readCellHeaders(&currOffset, header, record)
 		readCellBodies(&currOffset, header, record, decoder)
 	}
@@ -43,18 +43,19 @@ func readCellHeaders(currOffset *uint16, header []byte, record *models.Record) {
 
 // readCellBodies parses the cell body (actual data)
 func readCellBodies(currOffset *uint16, header []byte, record *models.Record, decoder Decoder) {
-	for _, currSerialTypeCode := range record.SerialTypeCodes {
-		switch currSerialTypeCode {
-		case 1:
-			var twosComplement uint8
-			if err := binary.Read(bytes.NewReader(header[*currOffset:*currOffset+1]), binary.BigEndian, &twosComplement); err != nil {
+	for _, serialTypeCode := range record.SerialTypeCodes {
+		switch serialTypeCode {
+		case SerialTypeInt1:
+			// 1-byte signed integer
+			var value uint8
+			if err := binary.Read(bytes.NewReader(header[*currOffset:*currOffset+1]), binary.BigEndian, &value); err != nil {
 				fmt.Println("Failed to read integer:", err)
 			}
-			twoComplementString := strconv.Itoa(int(twosComplement))
-			record.ColumnInfo = append(record.ColumnInfo, twoComplementString)
+			record.ColumnInfo = append(record.ColumnInfo, strconv.Itoa(int(value)))
 			*currOffset += 1
 		default:
-			var lengthOfDataInBytes = (uint16(currSerialTypeCode) - 13) / 2
+			// Text or BLOB: (N-13)/2 bytes for text (odd N), (N-12)/2 bytes for BLOB (even N)
+			var lengthOfDataInBytes = (uint16(serialTypeCode) - SerialTypeTextBase) / 2
 			currentTextBytes := header[*currOffset : *currOffset+lengthOfDataInBytes]
 			retString := decoder.Decode(currentTextBytes)
 			record.ColumnInfo = append(record.ColumnInfo, retString)

@@ -12,8 +12,14 @@ const (
 	SQLITE_UTF16BE = 3
 )
 
+// Decoder handles decoding of text data based on SQLite encoding
 type Decoder struct {
 	Encoding uint32
+}
+
+// NewDecoder creates a new decoder for the specified encoding
+func NewDecoder(encoding uint32) Decoder {
+	return Decoder{Encoding: encoding}
 }
 
 func (decoder Decoder) Decode(rawValues []byte) string {
