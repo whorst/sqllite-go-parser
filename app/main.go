@@ -20,7 +20,7 @@ func main() {
 	header := make([]byte, 4096)
 	allWords := strings.Fields(command)
 	if len(allWords) >= 4 {
-		if allWords[1] == "COUNT(*)" {
+		if strings.ToLower(allWords[1]) == "count(*)" {
 			command = "query_count"
 		} else {
 			command = "query_column"
