@@ -76,10 +76,9 @@ func main() {
 		}
 
 		rootpage := record.GetRootPage()
-		totalsize := int(databaseInfo.PageSize) * rootpage
-		pageHeader := make([]byte, totalsize)
-
-		readDatabaseFile(databaseFilePath, pageHeader)
+		// We only need to read one page, starting at the correct offset
+		pageHeader := make([]byte, databaseInfo.PageSize)
+		readDatabaseFileAtOffset(databaseFilePath, pageHeader, int64(databaseInfo.PageSize)*(int64(rootpage)-1))
 		page := infrastrcture.GetBTreePage(pageHeader, databaseInfo, *record)
 		page.PrintValuesOfColumn(*column)
 
@@ -90,11 +89,21 @@ func main() {
 }
 
 func readDatabaseFile(databaseFilePath string, header []byte) {
+	readDatabaseFileAtOffset(databaseFilePath, header, 0)
+}
+
+func readDatabaseFileAtOffset(databaseFilePath string, header []byte, offset int64) {
 	databaseFile, err := os.Open(databaseFilePath)
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer databaseFile.Close()
+	
+	// Seek to the correct offset
+	_, err = databaseFile.Seek(offset, 0)
+	if err != nil {
+		log.Fatal(err)
+	}
 	
 	// Read the full buffer - use io.ReadFull to ensure we read exactly len(header) bytes
 	_, err = io.ReadFull(databaseFile, header)

@@ -8,7 +8,8 @@ import (
 func GetBTreePage(pageHeader []byte, databaseInfo models.DatabaseInfo, record models.Record) *models.Page {
 	BTreePage := &models.Page{PageHeader: nil, Cells: []*models.Cell{}}
 
-	start := int(databaseInfo.PageSize) * (record.GetRootPage() - 1)
+	// Since we're reading the page at the correct offset, start is always 0
+	start := 0
 
 	bTreePageHeader := getBTreeHeader(pageHeader, start)
 	BTreePage.PageHeader = bTreePageHeader
