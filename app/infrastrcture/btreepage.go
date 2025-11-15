@@ -2,6 +2,7 @@ package infrastrcture
 
 import (
 	"encoding/binary"
+	"fmt"
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
@@ -30,9 +31,13 @@ func GetBTreePage(pageHeader []byte, databaseInfo models.DatabaseInfo, record mo
 }
 
 func GetBtreeCellsPayload(pageHeader []byte, databaseInfo models.DatabaseInfo, BTreePage *models.Page) {
-	for _, currCell := range BTreePage.Cells {
+	for i, currCell := range BTreePage.Cells {
 		// Make a copy of the offset so we don't modify the original stored offset
 		offset := currCell.Offset
+		if offset >= uint16(len(pageHeader)) {
+			fmt.Printf("DEBUG: Cell %d - offset %d out of bounds (len=%d)\n", i, offset, len(pageHeader))
+			continue
+		}
 		offsetPtr := &offset
 		// A varint which is the total number of bytes of payload, including any overflow
 		totalByteOfPayload, _ := getVarInt(offsetPtr, pageHeader, false)
@@ -43,6 +48,11 @@ func GetBtreeCellsPayload(pageHeader []byte, databaseInfo models.DatabaseInfo, B
 		decoder := Decoder{Encoding: databaseInfo.Encoding}
 		payload := GetPayloadOfCell(offsetPtr, pageHeader, decoder)
 		currCell.Payload = payload
+		if payload == nil {
+			fmt.Printf("DEBUG: Cell %d - payload is nil after GetPayloadOfCell\n", i)
+		} else {
+			fmt.Printf("DEBUG: Cell %d - payload has %d column values\n", i, len(payload.ColumnValues))
+		}
 	}
 }
 
