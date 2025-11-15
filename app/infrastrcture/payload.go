@@ -22,10 +22,8 @@ func GetPayloadOfCell(offset *uint16, header []byte, decoder Decoder) *models.Pa
 }
 
 func GetColumnValuesOfRow(offset *uint16, serialTypes []uint64, header []byte, decoder Decoder) []string {
-
 	columnValues := readPayloadSerialType(offset, header, serialTypes, decoder)
 	return columnValues
-
 }
 
 func readPayloadSerialType(currOffset *uint16, header []byte, serialTypes []uint64, decoder Decoder) []string {
