@@ -2,15 +2,16 @@ package models
 
 import (
 	"strconv"
-	"strings"
 )
 
 type Record struct {
+	// A record, for this use case, is effectively just a table
 	RecordOffset    uint16
 	SerialTypeCodes []uint64
 	ColumnInfo      []string
 	RootPage        *Page
-	columns         []*Column
+	// A Column just represents
+	columns []*Column
 }
 
 func (record Record) GetTableName() string {
@@ -26,45 +27,20 @@ func (record Record) GetCreateStatement() string {
 	return record.ColumnInfo[len(record.ColumnInfo)-1]
 }
 
+// GetColumns returns the cached columns that were created during readCellBodies
+// Returns nil if columns haven't been created yet
 func (record *Record) GetColumns() []*Column {
-	if len(record.columns) > 0 || record.GetTableName() == "sqlite_sequence" {
-		return record.columns
-	}
-	createStatement := record.GetCreateStatement()
-	
-	// Find the opening parenthesis
-	openParen := strings.Index(createStatement, "(")
-	if openParen == -1 {
-		return nil
-	}
-	
-	// Find the closing parenthesis
-	closeParen := strings.LastIndex(createStatement, ")")
-	if closeParen == -1 || closeParen <= openParen {
-		return nil
-	}
-	
-	// Extract the column definitions between parentheses
-	columnDefs := createStatement[openParen+1 : closeParen]
-	
-	// Split by comma to get individual column definitions
-	columnDefsArray := strings.Split(columnDefs, ",")
-	allColumns := []*Column{}
+	return record.columns
+}
 
-	for index, columnDef := range columnDefsArray {
-		columnDef = strings.TrimSpace(columnDef)
-		if columnDef == "" {
-			continue
-		}
-		// Split by space to get column name and type
-		nameAndTypesArray := strings.Fields(columnDef)
-		if len(nameAndTypesArray) == 0 {
-			continue
-		}
-		allColumns = append(allColumns, &Column{Name: nameAndTypesArray[0], RawInfo: nameAndTypesArray, Position: index})
-	}
-	record.columns = allColumns
-	return allColumns
+// SetColumns sets the columns for this record
+func (record *Record) SetColumns(columns []*Column) {
+	record.columns = columns
+}
+
+// HasColumns returns true if columns have been set for this record
+func (record *Record) HasColumns() bool {
+	return len(record.columns) > 0
 }
 
 func (record *Record) GetColumn(columnToFind string) *Column {

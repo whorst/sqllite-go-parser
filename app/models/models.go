@@ -11,11 +11,19 @@ type Cell struct {
 	RowId               uint64
 	Payload             *Payload
 }
+
+// The payload of a cell is where all column values of a row live, which includes the human readable values
 type Payload struct {
-	HeaderSize uint64
-	// There should be a one to one pairing of serial types and column values
+	HeaderSize   uint64
 	SerialTypes  []uint64
-	ColumnValues []string
+	ColumnValues []ColumnValue
+}
+
+// ColumnValue represents a single column value with its serial type
+type ColumnValue struct {
+	SerialType uint64
+	Value      string
+	ColName    string
 }
 
 type PageHeader struct {

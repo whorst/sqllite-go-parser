@@ -5,6 +5,17 @@ import (
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
+// PageParseContextRequest contains all the context needed for parsing a B-tree page
+type PageParseContextRequest struct {
+	PageData              []byte
+	PageHeader            *models.PageHeader
+	CellPointerArrayStart int
+	Page                  *models.Page
+	PageStartOffset       int
+	DatabaseInfo          models.DatabaseInfo
+	Record                models.Record
+}
+
 // ParseBTreePage parses a B-tree page and extracts all cells with their payloads
 func ParseBTreePage(pageData []byte, databaseInfo models.DatabaseInfo, record models.Record) *models.Page {
 	page := &models.Page{
@@ -16,13 +27,23 @@ func ParseBTreePage(pageData []byte, databaseInfo models.DatabaseInfo, record mo
 	// Other pages start at offset 0
 	pageStartOffset := getPageStartOffset(record.GetRootPage())
 
-	pageHeader := parseBTreePageHeader(pageData, pageStartOffset)
-	page.PageHeader = pageHeader
-
 	// The cell pointer array immediately follows the B-tree page header
 	cellPointerArrayStart := pageStartOffset + PageHeaderSize
-	parseCellPointers(pageData, pageHeader, cellPointerArrayStart, page, pageStartOffset)
-	parseCellPayloads(pageData, databaseInfo, page)
+
+	context := &PageParseContextRequest{
+		PageData:              pageData,
+		PageHeader:            nil, // Will be set by parseBTreePageHeader
+		CellPointerArrayStart: cellPointerArrayStart,
+		Page:                  page,
+		PageStartOffset:       pageStartOffset,
+		DatabaseInfo:          databaseInfo,
+		Record:                record,
+	}
+
+	parseBTreePageHeader(context)
+	page.PageHeader = context.PageHeader
+	parseCellPointers(context)
+	parseCellPayloads(context)
 
 	return page
 }
@@ -36,29 +57,29 @@ func getPageStartOffset(rootPage int) int {
 	return 0
 }
 
-// parseBTreePageHeader extracts the B-tree page header from the page data
-func parseBTreePageHeader(pageData []byte, startOffset int) *models.PageHeader {
-	return &models.PageHeader{
-		BTreePageType:     pageData[startOffset+PageHeaderTypeOffset],
-		FirstFreeBlock:    readUint16(pageData, startOffset+PageHeaderFirstFreeBlock),
-		NumberOfCells:     readUint16(pageData, startOffset+PageHeaderNumCellsOffset),
-		ContentAreaStart:  readUint16(pageData, startOffset+PageHeaderContentStart),
-		NumberOfFreeBytes: pageData[startOffset+PageHeaderFreeBytes],
-		RightPointer:      readUint32(pageData, startOffset+PageHeaderRightPointer),
+// parseBTreePageHeader extracts the B-tree page header from the page data and populates the context
+func parseBTreePageHeader(context *PageParseContextRequest) {
+	context.PageHeader = &models.PageHeader{
+		BTreePageType:     context.PageData[context.PageStartOffset+PageHeaderTypeOffset],
+		FirstFreeBlock:    readUint16(context.PageData, context.PageStartOffset+PageHeaderFirstFreeBlock),
+		NumberOfCells:     readUint16(context.PageData, context.PageStartOffset+PageHeaderNumCellsOffset),
+		ContentAreaStart:  readUint16(context.PageData, context.PageStartOffset+PageHeaderContentStart),
+		NumberOfFreeBytes: context.PageData[context.PageStartOffset+PageHeaderFreeBytes],
+		RightPointer:      readUint32(context.PageData, context.PageStartOffset+PageHeaderRightPointer),
 	}
 }
 
 // parseCellPointers reads the cell pointer array and creates Cell objects with their offsets
-func parseCellPointers(pageData []byte, pageHeader *models.PageHeader, cellPointerArrayStart int, page *models.Page, pageStartOffset int) {
-	cellPointerOffset := cellPointerArrayStart
+func parseCellPointers(context *PageParseContextRequest) {
+	cellPointerOffset := context.CellPointerArrayStart
 
-	for i := uint16(0); i < pageHeader.NumberOfCells; i++ {
+	for i := uint16(0); i < context.PageHeader.NumberOfCells; i++ {
 		// Cell pointer is a 16-bit offset relative to the start of the page
-		cellRelativeOffset := readUint16(pageData, cellPointerOffset)
+		cellRelativeOffset := readUint16(context.PageData, cellPointerOffset)
 		// Convert to absolute offset within the pageData buffer
-		cellAbsoluteOffset := uint16(pageStartOffset) + cellRelativeOffset
+		cellAbsoluteOffset := uint16(context.PageStartOffset) + cellRelativeOffset
 
-		page.Cells = append(page.Cells, &models.Cell{
+		context.Page.Cells = append(context.Page.Cells, &models.Cell{
 			Offset: cellAbsoluteOffset,
 		})
 
@@ -67,11 +88,9 @@ func parseCellPointers(pageData []byte, pageHeader *models.PageHeader, cellPoint
 }
 
 // parseCellPayloads reads and parses the payload for each cell
-func parseCellPayloads(pageData []byte, databaseInfo models.DatabaseInfo, page *models.Page) {
-	decoder := NewDecoder(databaseInfo.Encoding)
-
-	for _, cell := range page.Cells {
-		if cell.Offset >= uint16(len(pageData)) {
+func parseCellPayloads(context *PageParseContextRequest) {
+	for _, cell := range context.Page.Cells {
+		if cell.Offset >= uint16(len(context.PageData)) {
 			continue // Skip invalid offsets
 		}
 
@@ -80,11 +99,12 @@ func parseCellPayloads(pageData []byte, databaseInfo models.DatabaseInfo, page *
 		offsetPtr := &offset
 
 		// Read cell header: payload size (varint) and row ID (varint)
-		cell.TotalBytesOfPayload, _ = ReadVarInt(offsetPtr, pageData, false)
-		cell.RowId, _ = ReadVarInt(offsetPtr, pageData, false)
+		cell.TotalBytesOfPayload, _ = ReadVarInt(offsetPtr, context.PageData, false)
+		cell.RowId, _ = ReadVarInt(offsetPtr, context.PageData, false)
 
 		// Parse the cell payload (record data)
-		cell.Payload = ParseCellPayload(offsetPtr, pageData, decoder)
+		cell.Payload = ParseCellPayload(offsetPtr, context)
+		//fmt.Printf(">>>>>>>>>>> %v, %+v \n", cell.RowId, cell.Payload.ColumnValues)
 	}
 }
 

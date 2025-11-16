@@ -21,48 +21,45 @@ const (
 
 // ParseCellPayload parses a cell's payload (record data) from the page data
 // Returns a Payload struct containing the column values and metadata
-func ParseCellPayload(offset *uint16, pageData []byte, decoder Decoder) *models.Payload {
+func ParseCellPayload(offset *uint16, context *PageParseContextRequest) *models.Payload {
+	payload := &models.Payload{}
+	decoder := NewDecoder(context.DatabaseInfo.Encoding)
+
 	// Read the header size varint - this tells us total bytes in header including this varint
-	headerSize, _ := ReadVarInt(offset, pageData, false)
+	headerSize, _ := ReadVarInt(offset, context.PageData, false)
+	payload.HeaderSize = headerSize
 
-	// Read all serial type codes from the header
-	serialTypes := parseSerialTypes(offset, pageData, headerSize)
+	// Read all serial type codes from the header and populate payload
+	parseSerialTypes(offset, context, payload)
 
-	// Parse the actual column values based on the serial types
-	columnValues := parseColumnValues(offset, pageData, serialTypes, decoder)
+	// Parse the actual column values based on the serial types and populate payload
+	parseColumnValues(offset, context, payload, decoder)
 
-	return &models.Payload{
-		ColumnValues: columnValues,
-		HeaderSize:   headerSize,
-		SerialTypes:  serialTypes,
-	}
+	return payload
 }
 
-// parseSerialTypes reads all serial type codes from the record header
-func parseSerialTypes(offset *uint16, pageData []byte, headerSize uint64) []uint64 {
-	serialTypes := []uint64{}
+// parseSerialTypes reads all serial type codes from the record header and populates the payload
+func parseSerialTypes(offset *uint16, context *PageParseContextRequest, payload *models.Payload) {
 	var totalBytesRead uint64 = 0
 
 	// Read serial types until we've consumed all bytes in the header (minus the size varint itself)
-	for totalBytesRead < headerSize-1 {
-		serialType, readBytes := ReadVarInt(offset, pageData, false)
-		serialTypes = append(serialTypes, serialType)
+	for totalBytesRead < payload.HeaderSize-1 {
+		serialType, readBytes := ReadVarInt(offset, context.PageData, false)
+		payload.SerialTypes = append(payload.SerialTypes, serialType)
 		totalBytesRead += readBytes
 	}
-
-	return serialTypes
 }
 
-// parseColumnValues parses the actual column values based on their serial types
-func parseColumnValues(offset *uint16, pageData []byte, serialTypes []uint64, decoder Decoder) []string {
-	columnValues := []string{}
-
-	for _, serialType := range serialTypes {
-		value := parseValueBySerialType(offset, pageData, serialType, decoder)
-		columnValues = append(columnValues, value)
+// parseColumnValues parses the actual column values based on their serial types and populates the payload
+func parseColumnValues(offset *uint16, context *PageParseContextRequest, payload *models.Payload, decoder Decoder) {
+	for i, serialType := range payload.SerialTypes {
+		value := parseValueBySerialType(offset, context.PageData, serialType, decoder)
+		payload.ColumnValues = append(payload.ColumnValues, models.ColumnValue{
+			ColName:    context.Record.GetColumns()[i].Name,
+			SerialType: serialType,
+			Value:      value,
+		})
 	}
-
-	return columnValues
 }
 
 // parseValueBySerialType parses a single value based on its serial type code
@@ -114,4 +111,3 @@ func parseVariableLengthValue(offset *uint16, pageData []byte, serialType uint64
 	}
 	return string(dataBytes)
 }
-

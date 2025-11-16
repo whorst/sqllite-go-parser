@@ -33,10 +33,11 @@ func readDatabaseFileHeader(header *[]byte) models.DatabaseInfo {
 	encoding := readUint32FromBytes(*header, EncodingOffset)
 	
 	return models.DatabaseInfo{
-		PageSize:    pageSize,
-		Encoding:    encoding,
-		TableAmount: 0,
-		Records:     []*models.Record{},
+		PageSize:          pageSize,
+		Encoding:          encoding,
+		TableAmount:       0,
+		Records:           []*models.Record{},
+		ColumnDefinitions: make(map[string][]string),
 	}
 }
 
