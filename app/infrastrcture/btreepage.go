@@ -14,10 +14,11 @@ type PageParseContextRequest struct {
 	PageStartOffset       int
 	DatabaseInfo          models.DatabaseInfo
 	Record                models.Record
+	WhereClause           *models.WhereClause
 }
 
 // ParseBTreePage parses a B-tree page and extracts all cells with their payloads
-func ParseBTreePage(pageData []byte, databaseInfo models.DatabaseInfo, record models.Record) *models.Page {
+func ParseBTreePage(pageData []byte, databaseInfo models.DatabaseInfo, record models.Record, whereClause *models.WhereClause) *models.Page {
 	page := &models.Page{
 		PageHeader: nil,
 		Cells:      []*models.Cell{},
@@ -38,6 +39,7 @@ func ParseBTreePage(pageData []byte, databaseInfo models.DatabaseInfo, record mo
 		PageStartOffset:       pageStartOffset,
 		DatabaseInfo:          databaseInfo,
 		Record:                record,
+		WhereClause:           whereClause,
 	}
 
 	parseBTreePageHeader(context)
@@ -104,7 +106,19 @@ func parseCellPayloads(context *PageParseContextRequest) {
 
 		// Parse the cell payload (record data)
 		cell.Payload = ParseCellPayload(offsetPtr, context)
-		//fmt.Printf(">>>>>>>>>>> %v, %+v \n", cell.RowId, cell.Payload.ColumnValues)
+
+		// Apply WHERE clause filtering if present
+		if context.WhereClause == nil || !context.WhereClause.HasWhereClause() {
+			cell.Payload.ShouldIncludeInResults = true
+		} else {
+			// Check if the WHERE clause column exists and matches the value
+			valueOfColumn, exists := cell.Payload.ColumnValues[context.WhereClause.Column]
+			if !exists || valueOfColumn.Value != context.WhereClause.Value {
+				cell.Payload.ShouldIncludeInResults = false
+			} else {
+				cell.Payload.ShouldIncludeInResults = true
+			}
+		}
 	}
 }
 

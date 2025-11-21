@@ -12,31 +12,42 @@ func (column Column) GetColumnName() string {
 	return column.Name
 }
 
-func (page Page) PrintValuesOfColumn(column Column, clause *WhereClause) {
+func (page Page) PrintValuesOfColumn(column Column) {
 	for _, cell := range page.Cells {
 		if cell.Payload == nil {
 			continue
 		}
-		if column.Position < 0 || column.Position >= len(cell.Payload.ColumnValues) {
+		// Skip if this row should not be included in results
+		if !cell.Payload.ShouldIncludeInResults {
 			continue
 		}
-		fmt.Println(cell.Payload.ColumnValues[column.Position].Value)
+		// Check if column exists by index
+		colVal, exists := cell.Payload.ColumnValuesByIndex[column.Position]
+		if !exists {
+			continue
+		}
+		fmt.Println(colVal.Value)
 	}
 }
 
 // PrintValuesOfColumns prints values for multiple columns, separated by |
-func (page Page) PrintValuesOfColumns(columns []Column, clause *WhereClause) {
+func (page Page) PrintValuesOfColumns(columns []Column) {
 	for _, cell := range page.Cells {
 		if cell.Payload == nil {
+			continue
+		}
+		// Skip if this row should not be included in results
+		if !cell.Payload.ShouldIncludeInResults {
 			continue
 		}
 
 		values := []string{}
 		for _, column := range columns {
-			if column.Position < 0 || column.Position >= len(cell.Payload.ColumnValues) {
+			colVal, exists := cell.Payload.ColumnValues[column.Name]
+			if !exists {
 				values = append(values, "")
 			} else {
-				values = append(values, cell.Payload.ColumnValues[column.Position].Value)
+				values = append(values, colVal.Value)
 			}
 		}
 

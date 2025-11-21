@@ -52,13 +52,23 @@ func parseSerialTypes(offset *uint16, context *PageParseContextRequest, payload 
 
 // parseColumnValues parses the actual column values based on their serial types and populates the payload
 func parseColumnValues(offset *uint16, context *PageParseContextRequest, payload *models.Payload, decoder Decoder) {
+	// Initialize maps once before the loop
+	payload.ColumnValues = make(map[string]*models.ColumnValue)
+	payload.ColumnValuesByIndex = make(map[int]*models.ColumnValue)
+
 	for i, serialType := range payload.SerialTypes {
 		value := parseValueBySerialType(offset, context.PageData, serialType, decoder)
-		payload.ColumnValues = append(payload.ColumnValues, models.ColumnValue{
-			ColName:    context.Record.GetColumns()[i].Name,
+
+		colName := context.Record.GetColumns()[i].Name
+
+		colVal := &models.ColumnValue{
+			ColName:    colName,
 			SerialType: serialType,
 			Value:      value,
-		})
+		}
+
+		payload.ColumnValues[colName] = colVal
+		payload.ColumnValuesByIndex[i] = colVal
 	}
 }
 

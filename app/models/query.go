@@ -1,5 +1,7 @@
 package models
 
+import "strings"
+
 // WhereClause represents a WHERE clause condition in a SQL query
 type WhereClause struct {
 	Column   string // Column name to filter on
@@ -12,3 +14,42 @@ func (wc *WhereClause) HasWhereClause() bool {
 	return wc != nil && wc.Column != ""
 }
 
+// parseWhereClause parses a WHERE clause string and extracts column, operator, and value
+// Example: "color = 'Yellow'" -> WhereClause{Column: "color", Operator: "=", Value: "Yellow"}
+func ParseWhereClause(whereClauseStr string) *WhereClause {
+	whereClauseStr = strings.TrimSpace(whereClauseStr)
+	if whereClauseStr == "" {
+		return nil
+	}
+
+	// Find the operator (currently only supporting "=")
+	// Look for " = " with spaces, or "=" without spaces
+	equalIdx := strings.Index(whereClauseStr, " = ")
+	if equalIdx == -1 {
+		equalIdx = strings.Index(whereClauseStr, "=")
+		if equalIdx == -1 {
+			return nil
+		}
+	}
+
+	// Extract column name (before the operator)
+	column := strings.TrimSpace(whereClauseStr[:equalIdx])
+
+	// Extract value (after the operator)
+	valuePart := strings.TrimSpace(whereClauseStr[equalIdx+1:])
+
+	// Remove quotes if present (single or double)
+	value := valuePart
+	if len(value) >= 2 {
+		if (value[0] == '\'' && value[len(value)-1] == '\'') ||
+			(value[0] == '"' && value[len(value)-1] == '"') {
+			value = value[1 : len(value)-1]
+		}
+	}
+
+	return &WhereClause{
+		Column:   column,
+		Operator: "=",
+		Value:    value,
+	}
+}

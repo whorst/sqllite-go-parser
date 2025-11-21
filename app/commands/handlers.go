@@ -20,10 +20,16 @@ func HandleListTables(databaseInfo models.DatabaseInfo, filePath string) {
 	infrastrcture.ParseSchemaRecords(&databaseInfo, databaseInfo.TableAmount, &firstPage)
 	infrastrcture.ParseRecordCellData(&databaseInfo, firstPage)
 
+	// Prints Table Structure
 	for _, record := range databaseInfo.Records {
 		tableName := record.ColumnInfo[2]
 		if tableName != "sqlite_sequence" {
-			fmt.Printf("%s ", tableName)
+			fmt.Printf("%s \n", tableName)
+
+			//		for _, val := range databaseInfo.ColumnDefinitions[tableName] {
+			//			fmt.Printf("%#v, ", val)
+			//		}
+			//		println()
 		}
 	}
 	fmt.Println()
@@ -42,7 +48,7 @@ func HandleCountQuery(databaseInfo models.DatabaseInfo, filePath string, query s
 		return
 	}
 
-	page := infrastrcture.ReadTablePage(filePath, databaseInfo, *record)
+	page := infrastrcture.ReadTablePage(filePath, databaseInfo, *record, nil)
 	fmt.Println(len(page.Cells))
 }
 
@@ -73,7 +79,7 @@ func HandleColumnQuery(databaseInfo models.DatabaseInfo, filePath string, query 
 	// Parse WHERE clause if present
 	var whereClause *models.WhereClause
 	if whereIdx != -1 && whereIdx > fromIdx {
-		whereClause = parseWhereClause(query[whereIdx+5:])
+		whereClause = models.ParseWhereClause(query[whereIdx+5:])
 	}
 
 	// Split column names by comma
@@ -104,7 +110,7 @@ func HandleColumnQuery(databaseInfo models.DatabaseInfo, filePath string, query 
 		columns = append(columns, *column)
 	}
 
-	page := infrastrcture.ReadTablePage(filePath, databaseInfo, *record)
+	page := infrastrcture.ReadTablePage(filePath, databaseInfo, *record, whereClause)
 
 	// TODO: Apply WHERE clause filtering here using whereClause
 	// The whereClause variable contains the parsed WHERE clause information:
@@ -115,48 +121,8 @@ func HandleColumnQuery(databaseInfo models.DatabaseInfo, filePath string, query 
 
 	// If only one column, use the single column method for backward compatibility
 	if len(columns) == 1 {
-		page.PrintValuesOfColumn(columns[0], whereClause)
+		page.PrintValuesOfColumn(columns[0])
 	} else {
-		page.PrintValuesOfColumns(columns, whereClause)
-	}
-}
-
-// parseWhereClause parses a WHERE clause string and extracts column, operator, and value
-// Example: "color = 'Yellow'" -> WhereClause{Column: "color", Operator: "=", Value: "Yellow"}
-func parseWhereClause(whereClauseStr string) *models.WhereClause {
-	whereClauseStr = strings.TrimSpace(whereClauseStr)
-	if whereClauseStr == "" {
-		return nil
-	}
-
-	// Find the operator (currently only supporting "=")
-	// Look for " = " with spaces, or "=" without spaces
-	equalIdx := strings.Index(whereClauseStr, " = ")
-	if equalIdx == -1 {
-		equalIdx = strings.Index(whereClauseStr, "=")
-		if equalIdx == -1 {
-			return nil
-		}
-	}
-
-	// Extract column name (before the operator)
-	column := strings.TrimSpace(whereClauseStr[:equalIdx])
-
-	// Extract value (after the operator)
-	valuePart := strings.TrimSpace(whereClauseStr[equalIdx+1:])
-
-	// Remove quotes if present (single or double)
-	value := valuePart
-	if len(value) >= 2 {
-		if (value[0] == '\'' && value[len(value)-1] == '\'') ||
-			(value[0] == '"' && value[len(value)-1] == '"') {
-			value = value[1 : len(value)-1]
-		}
-	}
-
-	return &models.WhereClause{
-		Column:   column,
-		Operator: "=",
-		Value:    value,
+		page.PrintValuesOfColumns(columns)
 	}
 }
