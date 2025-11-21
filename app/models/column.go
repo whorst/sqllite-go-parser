@@ -21,20 +21,6 @@ func (page Page) PrintValuesOfColumns(columns []Column, whereClause *WhereClause
 			continue
 		}
 
-		// Apply WHERE clause filtering if present
-		if whereClause != nil && whereClause.HasWhereClause() {
-			// Find the column by name to get its position
-			column := record.GetColumn(whereClause.Column)
-			if column == nil {
-				continue
-			}
-			// Check if the WHERE clause column value matches
-			valueOfColumn, exists := cell.Payload.ColumnValuesByIndex[column.Position]
-			if !exists || valueOfColumn.Value != whereClause.Value {
-				continue
-			}
-		}
-
 		// For single column, use index-based lookup for efficiency
 		if len(columns) == 1 {
 			column := columns[0]
