@@ -15,8 +15,7 @@ type Cell struct {
 // The payload of a cell is where all column values of a row live, which includes the human readable values
 type Payload struct {
 	HeaderSize          uint64
-	SerialTypes         []uint64
-	ColumnValues        map[string]*ColumnValue
+	SerialTypes         map[int]uint64 // Maps index to serial type
 	ColumnValuesByIndex map[int]*ColumnValue
 }
 

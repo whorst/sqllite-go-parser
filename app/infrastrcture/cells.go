@@ -129,7 +129,9 @@ func CreateColumns(record *models.Record, databaseInfo *models.DatabaseInfo) {
 	}
 
 	// Create Column objects from the parsed column definitions
-	allColumns := []*models.Column{}
+	record.ColumnsByIndex = make(map[int]*models.Column)
+	record.ColumnsByName = make(map[string]*models.Column)
+
 	for columnIndex, columnDef := range columnDefs {
 		// Split by space to get column name and type
 		nameAndTypesArray := strings.Fields(columnDef)
@@ -137,12 +139,12 @@ func CreateColumns(record *models.Record, databaseInfo *models.DatabaseInfo) {
 			continue
 		}
 		// Create column using the parsed CREATE statement information
-		allColumns = append(allColumns, &models.Column{
+		column := &models.Column{
 			Name:     nameAndTypesArray[0],
 			RawInfo:  nameAndTypesArray,
 			Position: columnIndex,
-		})
+		}
+		record.ColumnsByIndex[columnIndex] = column
+		record.ColumnsByName[column.Name] = column
 	}
-
-	record.SetColumns(allColumns)
 }

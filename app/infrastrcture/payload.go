@@ -40,26 +40,41 @@ func ParseCellPayload(offset *uint16, context *PageParseContextRequest) *models.
 
 // parseSerialTypes reads all serial type codes from the record header and populates the payload
 func parseSerialTypes(offset *uint16, context *PageParseContextRequest, payload *models.Payload) {
+	// Initialize the map
+	payload.SerialTypes = make(map[int]uint64)
+
 	var totalBytesRead uint64 = 0
+	index := 0
 
 	// Read serial types until we've consumed all bytes in the header (minus the size varint itself)
 	for totalBytesRead < payload.HeaderSize-1 {
 		serialType, readBytes := ReadVarInt(offset, context.PageData, false)
-		payload.SerialTypes = append(payload.SerialTypes, serialType)
+		payload.SerialTypes[index] = serialType
 		totalBytesRead += readBytes
+		index++
 	}
 }
 
 // parseColumnValues parses the actual column values based on their serial types and populates the payload
 func parseColumnValues(offset *uint16, context *PageParseContextRequest, payload *models.Payload, decoder Decoder) {
 	// Initialize maps once before the loop
-	payload.ColumnValues = make(map[string]*models.ColumnValue)
 	payload.ColumnValuesByIndex = make(map[int]*models.ColumnValue)
 
-	for i, serialType := range payload.SerialTypes {
+	// Iterate over serial types map in order (keys are indices)
+	for i := 0; i < len(payload.SerialTypes); i++ {
+		serialType, exists := payload.SerialTypes[i]
+		if !exists {
+			continue
+		}
+
 		value := parseValueBySerialType(offset, context.PageData, serialType, decoder)
 
-		colName := context.Record.GetColumns()[i].Name
+		// Get column by index from the map
+		column, exists := context.Record.ColumnsByIndex[i]
+		if !exists {
+			continue
+		}
+		colName := column.Name
 
 		colVal := &models.ColumnValue{
 			ColName:    colName,
@@ -67,7 +82,6 @@ func parseColumnValues(offset *uint16, context *PageParseContextRequest, payload
 			Value:      value,
 		}
 
-		payload.ColumnValues[colName] = colVal
 		payload.ColumnValuesByIndex[i] = colVal
 	}
 }

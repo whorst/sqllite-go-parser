@@ -113,8 +113,9 @@ func parseCellPayloads(cell *models.Cell, context *PageParseContextRequest) bool
 		return true
 	}
 	// Check if the WHERE clause column exists and matches the value
-	valueOfColumn, exists := cell.Payload.ColumnValues[context.WhereClause.Column]
-	if !exists || valueOfColumn.Value != context.WhereClause.Value {
+
+	tableColumnInfo, exists := context.Record.ColumnsByName[context.WhereClause.Column]
+	if !exists || cell.Payload.ColumnValuesByIndex[tableColumnInfo.Position].Value != context.WhereClause.Value {
 		return false
 	}
 	return true

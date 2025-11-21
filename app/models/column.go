@@ -15,10 +15,24 @@ func (column Column) GetColumnName() string {
 // PrintValuesOfColumns prints values for one or more columns
 // For a single column, prints one value per line
 // For multiple columns, prints values separated by | on each line
-func (page Page) PrintValuesOfColumns(columns []Column) {
+func (page Page) PrintValuesOfColumns(columns []Column, whereClause *WhereClause, record *Record) {
 	for _, cell := range page.Cells {
 		if cell.Payload == nil {
 			continue
+		}
+
+		// Apply WHERE clause filtering if present
+		if whereClause != nil && whereClause.HasWhereClause() {
+			// Find the column by name to get its position
+			column := record.GetColumn(whereClause.Column)
+			if column == nil {
+				continue
+			}
+			// Check if the WHERE clause column value matches
+			valueOfColumn, exists := cell.Payload.ColumnValuesByIndex[column.Position]
+			if !exists || valueOfColumn.Value != whereClause.Value {
+				continue
+			}
 		}
 
 		// For single column, use index-based lookup for efficiency
@@ -33,7 +47,7 @@ func (page Page) PrintValuesOfColumns(columns []Column) {
 			// For multiple columns, collect all values and print separated by |
 			values := []string{}
 			for _, column := range columns {
-				colVal, exists := cell.Payload.ColumnValues[column.Name]
+				colVal, exists := cell.Payload.ColumnValuesByIndex[column.Position]
 				if !exists {
 					values = append(values, "")
 				} else {
