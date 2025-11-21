@@ -45,7 +45,6 @@ func ParseBTreePage(pageData []byte, databaseInfo models.DatabaseInfo, record mo
 	parseBTreePageHeader(context)
 	page.PageHeader = context.PageHeader
 	parseCellPointers(context)
-	parseCellPayloads(context)
 
 	return page
 }
@@ -81,45 +80,44 @@ func parseCellPointers(context *PageParseContextRequest) {
 		// Convert to absolute offset within the pageData buffer
 		cellAbsoluteOffset := uint16(context.PageStartOffset) + cellRelativeOffset
 
-		context.Page.Cells = append(context.Page.Cells, &models.Cell{
+		cell := &models.Cell{
 			Offset: cellAbsoluteOffset,
-		})
-
+		}
+		shouldIncludeInResults := parseCellPayloads(cell, context)
+		if shouldIncludeInResults {
+			context.Page.Cells = append(context.Page.Cells, cell)
+		}
 		cellPointerOffset += 2 // Each cell pointer is 2 bytes
 	}
 }
 
 // parseCellPayloads reads and parses the payload for each cell
-func parseCellPayloads(context *PageParseContextRequest) {
-	for _, cell := range context.Page.Cells {
-		if cell.Offset >= uint16(len(context.PageData)) {
-			continue // Skip invalid offsets
-		}
-
-		// Make a copy of the offset so we don't modify the original
-		offset := cell.Offset
-		offsetPtr := &offset
-
-		// Read cell header: payload size (varint) and row ID (varint)
-		cell.TotalBytesOfPayload, _ = ReadVarInt(offsetPtr, context.PageData, false)
-		cell.RowId, _ = ReadVarInt(offsetPtr, context.PageData, false)
-
-		// Parse the cell payload (record data)
-		cell.Payload = ParseCellPayload(offsetPtr, context)
-
-		// Apply WHERE clause filtering if present
-		if context.WhereClause == nil || !context.WhereClause.HasWhereClause() {
-			cell.Payload.ShouldIncludeInResults = true
-		} else {
-			// Check if the WHERE clause column exists and matches the value
-			valueOfColumn, exists := cell.Payload.ColumnValues[context.WhereClause.Column]
-			if !exists || valueOfColumn.Value != context.WhereClause.Value {
-				cell.Payload.ShouldIncludeInResults = false
-			} else {
-				cell.Payload.ShouldIncludeInResults = true
-			}
-		}
+func parseCellPayloads(cell *models.Cell, context *PageParseContextRequest) bool {
+	if cell.Offset >= uint16(len(context.PageData)) {
+		return false // Skip invalid offsets
 	}
+
+	// Make a copy of the offset so we don't modify the original
+	offset := cell.Offset
+	offsetPtr := &offset
+
+	// Read cell header: payload size (varint) and row ID (varint)
+	cell.TotalBytesOfPayload, _ = ReadVarInt(offsetPtr, context.PageData, false)
+	cell.RowId, _ = ReadVarInt(offsetPtr, context.PageData, false)
+
+	// Parse the cell payload (record data)
+	cell.Payload = ParseCellPayload(offsetPtr, context)
+
+	// Apply WHERE clause filtering if present
+	if context.WhereClause == nil || !context.WhereClause.HasWhereClause() {
+		return true
+	}
+	// Check if the WHERE clause column exists and matches the value
+	valueOfColumn, exists := cell.Payload.ColumnValues[context.WhereClause.Column]
+	if !exists || valueOfColumn.Value != context.WhereClause.Value {
+		return false
+	}
+	return true
 }
 
 // readUint16 reads a 16-bit unsigned integer from the byte slice at the given offset (big-endian)

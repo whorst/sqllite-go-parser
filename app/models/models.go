@@ -14,11 +14,10 @@ type Cell struct {
 
 // The payload of a cell is where all column values of a row live, which includes the human readable values
 type Payload struct {
-	HeaderSize             uint64
-	SerialTypes            []uint64
-	ColumnValues           map[string]*ColumnValue
-	ColumnValuesByIndex    map[int]*ColumnValue
-	ShouldIncludeInResults bool
+	HeaderSize          uint64
+	SerialTypes         []uint64
+	ColumnValues        map[string]*ColumnValue
+	ColumnValuesByIndex map[int]*ColumnValue
 }
 
 // ColumnValue represents a single column value with its serial type

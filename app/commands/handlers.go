@@ -25,11 +25,6 @@ func HandleListTables(databaseInfo models.DatabaseInfo, filePath string) {
 		tableName := record.ColumnInfo[2]
 		if tableName != "sqlite_sequence" {
 			fmt.Printf("%s \n", tableName)
-
-			//		for _, val := range databaseInfo.ColumnDefinitions[tableName] {
-			//			fmt.Printf("%#v, ", val)
-			//		}
-			//		println()
 		}
 	}
 	fmt.Println()
@@ -80,7 +75,6 @@ func HandleColumnQuery(databaseInfo models.DatabaseInfo, filePath string, query 
 	var whereClause *models.WhereClause
 	if whereIdx != -1 && whereIdx > fromIdx {
 		whereClause = models.ParseWhereClause(query[whereIdx+5:])
-	} else {
 	}
 
 	// Split column names by comma
@@ -112,18 +106,5 @@ func HandleColumnQuery(databaseInfo models.DatabaseInfo, filePath string, query 
 	}
 
 	page := infrastrcture.ReadTablePage(filePath, databaseInfo, *record, whereClause)
-
-	// TODO: Apply WHERE clause filtering here using whereClause
-	// The whereClause variable contains the parsed WHERE clause information:
-	// - whereClause.Column: the column name to filter on
-	// - whereClause.Operator: the comparison operator (e.g., "=")
-	// - whereClause.Value: the value to compare against
-	_ = whereClause // Suppress unused variable warning - will be used for filtering
-
-	// If only one column, use the single column method for backward compatibility
-	if len(columns) == 1 {
-		page.PrintValuesOfColumn(columns[0])
-	} else {
-		page.PrintValuesOfColumns(columns)
-	}
+	page.PrintValuesOfColumns(columns)
 }
