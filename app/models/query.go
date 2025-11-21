@@ -23,20 +23,22 @@ func ParseWhereClause(whereClauseStr string) *WhereClause {
 	}
 
 	// Find the operator (currently only supporting "=")
-	// Look for " = " with spaces, or "=" without spaces
+	// Look for " = " with spaces first, then "=" without spaces
 	equalIdx := strings.Index(whereClauseStr, " = ")
+	operatorLen := 3 // " = "
 	if equalIdx == -1 {
 		equalIdx = strings.Index(whereClauseStr, "=")
 		if equalIdx == -1 {
 			return nil
 		}
+		operatorLen = 1 // "="
 	}
 
 	// Extract column name (before the operator)
 	column := strings.TrimSpace(whereClauseStr[:equalIdx])
 
-	// Extract value (after the operator)
-	valuePart := strings.TrimSpace(whereClauseStr[equalIdx+1:])
+	// Extract value (after the operator, accounting for operator length)
+	valuePart := strings.TrimSpace(whereClauseStr[equalIdx+operatorLen:])
 
 	// Remove quotes if present (single or double)
 	value := valuePart

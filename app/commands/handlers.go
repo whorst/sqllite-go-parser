@@ -80,6 +80,7 @@ func HandleColumnQuery(databaseInfo models.DatabaseInfo, filePath string, query 
 	var whereClause *models.WhereClause
 	if whereIdx != -1 && whereIdx > fromIdx {
 		whereClause = models.ParseWhereClause(query[whereIdx+5:])
+	} else {
 	}
 
 	// Split column names by comma
