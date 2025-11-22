@@ -106,5 +106,5 @@ func HandleColumnQuery(databaseInfo models.DatabaseInfo, filePath string, query 
 	}
 
 	page := infrastrcture.ReadTablePage(filePath, databaseInfo, *record, whereClause)
-	page.PrintValuesOfColumns(columns, whereClause, record)
+	page.PrintValuesOfColumns(columns)
 }

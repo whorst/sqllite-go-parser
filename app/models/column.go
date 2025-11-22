@@ -15,7 +15,7 @@ func (column Column) GetColumnName() string {
 // PrintValuesOfColumns prints values for one or more columns
 // For a single column, prints one value per line
 // For multiple columns, prints values separated by | on each line
-func (page Page) PrintValuesOfColumns(columns []Column, whereClause *WhereClause, record *Record) {
+func (page Page) PrintValuesOfColumns(columns []Column) {
 	for _, cell := range page.Cells {
 		if cell.Payload == nil {
 			continue
