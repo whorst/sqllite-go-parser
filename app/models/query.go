@@ -4,18 +4,19 @@ import "strings"
 
 // WhereClause represents a WHERE clause condition in a SQL query
 type WhereClause struct {
-	Column   string // Column name to filter on
-	Operator string // Comparison operator (e.g., "=", "!=", ">", "<")
-	Value    string // Value to compare against (quotes removed if present)
+	ColumnName string // ColumnName name to filter on
+	Operator   string // Comparison operator (e.g., "=", "!=", ">", "<")
+	Value      string // Value to compare against (quotes removed if present)
+	*SchemaColumnInfo
 }
 
 // HasWhereClause returns true if the WhereClause is valid (non-empty column)
 func (wc *WhereClause) HasWhereClause() bool {
-	return wc != nil && wc.Column != ""
+	return wc != nil && wc.ColumnName != ""
 }
 
 // parseWhereClause parses a WHERE clause string and extracts column, operator, and value
-// Example: "color = 'Yellow'" -> WhereClause{Column: "color", Operator: "=", Value: "Yellow"}
+// Example: "color = 'Yellow'" -> WhereClause{SchemaColumnInfo: "color", Operator: "=", Value: "Yellow"}
 func ParseWhereClause(whereClauseStr string) *WhereClause {
 	whereClauseStr = strings.TrimSpace(whereClauseStr)
 	if whereClauseStr == "" {
@@ -50,8 +51,8 @@ func ParseWhereClause(whereClauseStr string) *WhereClause {
 	}
 
 	return &WhereClause{
-		Column:   column,
-		Operator: "=",
-		Value:    value,
+		ColumnName: column,
+		Operator:   "=",
+		Value:      value,
 	}
 }

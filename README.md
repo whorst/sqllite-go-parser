@@ -77,7 +77,7 @@ directly from
 
 > ./your_program.sh sample.db "SELECT color,name FROM apples"     
 > ./your_program.sh sample.db "SELECT count(*) FROM apples"        
-> ./your_program.sh test.db .dbinfo
+> ./your_program.sh sample.db .dbinfo
 
 
 

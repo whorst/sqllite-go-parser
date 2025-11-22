@@ -18,7 +18,7 @@ func HandleListTables(databaseInfo models.DatabaseInfo, filePath string) {
 	firstPage := infrastrcture.ReadPageAtOffset(filePath, 0, databaseInfo.PageSize)
 
 	infrastrcture.ParseSchemaRecords(&databaseInfo, databaseInfo.TableAmount, &firstPage)
-	infrastrcture.ParseRecordCellData(&databaseInfo, firstPage)
+	infrastrcture.ParseSchemaRecordData(&databaseInfo, firstPage)
 
 	// Prints Table Structure
 	for _, record := range databaseInfo.TableRecords {
@@ -43,7 +43,7 @@ func HandleCountQuery(databaseInfo models.DatabaseInfo, filePath string, query s
 		return
 	}
 
-	page := infrastrcture.ReadTablePage(filePath, databaseInfo, *record, nil)
+	page := infrastrcture.ReadTablePage(filePath, databaseInfo, *record, nil, nil)
 	fmt.Println(len(page.Cells))
 }
 
@@ -90,21 +90,26 @@ func HandleColumnQuery(databaseInfo models.DatabaseInfo, filePath string, query 
 		return
 	}
 
-	record := infrastrcture.FindTableRecord(databaseInfo, filePath, tableName)
-	if record == nil {
+	tablerecord := infrastrcture.FindTableRecord(databaseInfo, filePath, tableName)
+	if tablerecord == nil {
 		return
 	}
 
 	// Get all requested columns
-	columns := []models.Column{}
+	columnsToFind := map[int]*models.SchemaColumnInfo{}
 	for _, columnName := range columnNames {
-		column := record.GetColumn(columnName)
+		column := tablerecord.GetColumnByColumnName(columnName)
 		if column == nil {
 			return // Return early if any column is not found
 		}
-		columns = append(columns, *column)
+		columnsToFind[column.Position] = column
 	}
 
-	page := infrastrcture.ReadTablePage(filePath, databaseInfo, *record, whereClause)
-	page.PrintValuesOfColumns(columns)
+	if whereClause != nil && whereClause.HasWhereClause() {
+		whereColumn := tablerecord.GetColumnByColumnName(whereClause.ColumnName)
+		whereClause.SchemaColumnInfo = whereColumn
+	}
+
+	page := infrastrcture.ReadTablePage(filePath, databaseInfo, *tablerecord, whereClause, columnsToFind)
+	page.PrintValuesOfColumns()
 }

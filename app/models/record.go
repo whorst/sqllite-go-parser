@@ -6,12 +6,12 @@ import (
 
 type TableRecord struct {
 	// A record, for this use case, is effectively just a table
-	RecordOffset    uint16
-	SerialTypeCodes []uint64
-	ColumnInfo      []string
-	RootPage        *Page
-	ColumnsByIndex  map[int]*Column
-	ColumnsByName   map[string]*Column
+	RecordOffset         uint16
+	SerialTypeCodes      []uint64
+	ColumnInfo           []string
+	RootPage             *Page
+	SchemaColumnsByIndex map[int]*SchemaColumnInfo
+	SchemaColumnsByName  map[string]*SchemaColumnInfo
 }
 
 func (record TableRecord) GetTableName() string {
@@ -29,13 +29,13 @@ func (record TableRecord) GetCreateStatement() string {
 
 // GetColumns returns all columns as a slice (for backward compatibility)
 // Returns nil if columns haven't been created yet
-func (record *TableRecord) GetColumns() []*Column {
-	if record.ColumnsByIndex == nil {
+func (record *TableRecord) GetColumns() []*SchemaColumnInfo {
+	if record.SchemaColumnsByIndex == nil {
 		return nil
 	}
-	columns := make([]*Column, 0, len(record.ColumnsByIndex))
-	for i := 0; i < len(record.ColumnsByIndex); i++ {
-		if col, exists := record.ColumnsByIndex[i]; exists {
+	columns := make([]*SchemaColumnInfo, 0, len(record.SchemaColumnsByIndex))
+	for i := 0; i < len(record.SchemaColumnsByIndex); i++ {
+		if col, exists := record.SchemaColumnsByIndex[i]; exists {
 			columns = append(columns, col)
 		}
 	}
@@ -44,13 +44,13 @@ func (record *TableRecord) GetColumns() []*Column {
 
 // HasColumns returns true if columns have been set for this record
 func (record *TableRecord) HasColumns() bool {
-	return record.ColumnsByIndex != nil && len(record.ColumnsByIndex) > 0
+	return record.SchemaColumnsByIndex != nil && len(record.SchemaColumnsByIndex) > 0
 }
 
-// GetColumn returns a column by name, or nil if not found
-func (record *TableRecord) GetColumn(columnToFind string) *Column {
-	if record.ColumnsByName == nil {
+// GetColumnByColumnName returns a column by name, or nil if not found
+func (record *TableRecord) GetColumnByColumnName(columnToFind string) *SchemaColumnInfo {
+	if record.SchemaColumnsByName == nil {
 		return nil
 	}
-	return record.ColumnsByName[columnToFind]
+	return record.SchemaColumnsByName[columnToFind]
 }

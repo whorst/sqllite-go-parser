@@ -9,34 +9,38 @@ import (
 	"strings"
 )
 
-// ParseRecordCellData parses the cell data (headers and bodies) for all records in the database
-func ParseRecordCellData(databaseInfo *models.DatabaseInfo, header []byte) {
+// ParseSchemaRecordData parses the schema record data (headers and bodies) for all table definitions
+// This extracts table schema information from the sqlite_master table
+func ParseSchemaRecordData(databaseInfo *models.DatabaseInfo, header []byte) {
 	decoder := NewDecoder(databaseInfo.Encoding)
 
 	for _, record := range databaseInfo.TableRecords {
-		// Cells consist of a record size, a rowID (both VarInts) and a TableRecord in TableRecord format
-		currOffset := record.RecordOffset
-		readCellHeaders(&currOffset, header, record)
-		readCellBodies(&currOffset, header, record, decoder)
-		ParseCreateStatement(record, databaseInfo)
-		CreateColumns(record, databaseInfo)
+		// Schema records consist of: record size, rowID (both VarInts), and data in Record format
+		currentOffset := record.RecordOffset
+		readSchemaRecordHeader(&currentOffset, header, record)
+		readSchemaRecordBody(&currentOffset, header, record, decoder)
+		ExtractColumnDefinitions(record, databaseInfo)
+		BuildColumnObjects(record, databaseInfo)
 	}
 }
 
-// readCellHeaders parses the cell header (record size, row ID, header size, serial type codes)
-func readCellHeaders(currOffset *uint16, header []byte, record *models.TableRecord) {
-	recordSize, _ := ReadVarInt(currOffset, header, false)
-	_, rowId := ReadVarInt(currOffset, header, false)
+// readSchemaRecordHeader reads the schema record header to extract serial type codes
+// Reads: record size, row ID, header size, and all serial type codes
+func readSchemaRecordHeader(currentOffset *uint16, header []byte, record *models.TableRecord) {
+	recordSize, _ := ReadVarInt(currentOffset, header, false)
+	_, rowId := ReadVarInt(currentOffset, header, false)
 
-	// headerSize is in RecordFormat and specifies the number of bytes in the header. This will tell you how many
-	// bytes are used to create a serial type code
-	headerSize, _ := ReadVarInt(currOffset, header, false)
-	var totalBytesRead uint64 = 0
+	// Header size specifies the total number of bytes in the header (including this varint)
+	// This tells us how many bytes are used for serial type codes
+	headerSize, _ := ReadVarInt(currentOffset, header, false)
+	totalBytesRead := uint64(0)
+
+	// Read all serial type codes until we've consumed the entire header
 	for totalBytesRead < headerSize-1 {
-		// Serial type codes indicate the data type of each column
-		serialTypeCode, readBytes := ReadVarInt(currOffset, header, false)
+		// Serial type codes indicate the data type of each field in the schema record
+		serialTypeCode, bytesRead := ReadVarInt(currentOffset, header, false)
 		record.SerialTypeCodes = append(record.SerialTypeCodes, serialTypeCode)
-		totalBytesRead += readBytes
+		totalBytesRead += bytesRead
 	}
 
 	if false {
@@ -44,33 +48,34 @@ func readCellHeaders(currOffset *uint16, header []byte, record *models.TableReco
 	}
 }
 
-// readCellBodies parses the cell body (actual data) to populate ColumnInfo
-func readCellBodies(currOffset *uint16, header []byte, record *models.TableRecord, decoder Decoder) {
-	// Read all the data to populate ColumnInfo (including CREATE statement)
+// readSchemaRecordBody reads the schema record body data to populate ColumnInfo
+// This extracts the actual values: table type, table name, root page number, and CREATE statement
+func readSchemaRecordBody(currentOffset *uint16, header []byte, record *models.TableRecord, decoder Decoder) {
+	// Read all field values based on the serial type codes extracted in the header
 	for _, serialTypeCode := range record.SerialTypeCodes {
 		switch serialTypeCode {
 		case SerialTypeInt1:
-			// 1-byte signed integer
-			var value uint8
-			if err := binary.Read(bytes.NewReader(header[*currOffset:*currOffset+1]), binary.BigEndian, &value); err != nil {
+			// 1-byte signed integer (used for root page numbers)
+			var integerValue uint8
+			if err := binary.Read(bytes.NewReader(header[*currentOffset:*currentOffset+1]), binary.BigEndian, &integerValue); err != nil {
 				fmt.Println("Failed to read integer:", err)
 			}
-			record.ColumnInfo = append(record.ColumnInfo, strconv.Itoa(int(value)))
-			*currOffset += 1
+			record.ColumnInfo = append(record.ColumnInfo, strconv.Itoa(int(integerValue)))
+			*currentOffset += 1
 		default:
 			// Text or BLOB: (N-13)/2 bytes for text (odd N), (N-12)/2 bytes for BLOB (even N)
-			var lengthOfDataInBytes = (uint16(serialTypeCode) - SerialTypeTextBase) / 2
-			currentTextBytes := header[*currOffset : *currOffset+lengthOfDataInBytes]
-			retString := decoder.Decode(currentTextBytes)
-			record.ColumnInfo = append(record.ColumnInfo, retString)
-			*currOffset += lengthOfDataInBytes
+			dataLength := (uint16(serialTypeCode) - SerialTypeTextBase) / 2
+			dataBytes := header[*currentOffset : *currentOffset+dataLength]
+			decodedValue := decoder.Decode(dataBytes)
+			record.ColumnInfo = append(record.ColumnInfo, decodedValue)
+			*currentOffset += dataLength
 		}
 	}
 }
 
-// ParseCreateStatement parses the CREATE statement and extracts column definitions
-// Stores the parsed definitions in DatabaseInfo.ColumnDefinitions map
-func ParseCreateStatement(record *models.TableRecord, databaseInfo *models.DatabaseInfo) {
+// ExtractColumnDefinitions extracts column definitions from the CREATE TABLE statement
+// Parses the column definitions and stores them in DatabaseInfo.ColumnDefinitions map
+func ExtractColumnDefinitions(record *models.TableRecord, databaseInfo *models.DatabaseInfo) {
 	// Skip parsing if columns already exist or if this is sqlite_sequence
 	if record.HasColumns() || record.GetTableName() == "sqlite_sequence" {
 		return
@@ -114,8 +119,9 @@ func ParseCreateStatement(record *models.TableRecord, databaseInfo *models.Datab
 	databaseInfo.ColumnDefinitions[tableName] = parsedDefs
 }
 
-// CreateColumns creates Column objects from the parsed column definitions stored in DatabaseInfo
-func CreateColumns(record *models.TableRecord, databaseInfo *models.DatabaseInfo) {
+// BuildColumnObjects creates SchemaColumnInfo objects from the parsed column definitions
+// Initializes the SchemaColumnsByIndex and SchemaColumnsByName maps for the table record
+func BuildColumnObjects(record *models.TableRecord, databaseInfo *models.DatabaseInfo) {
 	// Skip column creation if columns already exist
 	if record.HasColumns() {
 		return
@@ -128,9 +134,9 @@ func CreateColumns(record *models.TableRecord, databaseInfo *models.DatabaseInfo
 		return
 	}
 
-	// Create Column objects from the parsed column definitions
-	record.ColumnsByIndex = make(map[int]*models.Column)
-	record.ColumnsByName = make(map[string]*models.Column)
+	// Create SchemaColumnInfo objects from the parsed column definitions
+	record.SchemaColumnsByIndex = make(map[int]*models.SchemaColumnInfo)
+	record.SchemaColumnsByName = make(map[string]*models.SchemaColumnInfo)
 
 	for columnIndex, columnDef := range columnDefs {
 		// Split by space to get column name and type
@@ -139,12 +145,12 @@ func CreateColumns(record *models.TableRecord, databaseInfo *models.DatabaseInfo
 			continue
 		}
 		// Create column using the parsed CREATE statement information
-		column := &models.Column{
+		column := &models.SchemaColumnInfo{
 			Name:     nameAndTypesArray[0],
 			RawInfo:  nameAndTypesArray,
 			Position: columnIndex,
 		}
-		record.ColumnsByIndex[columnIndex] = column
-		record.ColumnsByName[column.Name] = column
+		record.SchemaColumnsByIndex[columnIndex] = column
+		record.SchemaColumnsByName[column.Name] = column
 	}
 }

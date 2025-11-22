@@ -31,19 +31,19 @@ func FindTableRecord(databaseInfo models.DatabaseInfo, filePath string, tableNam
 	firstPage := ReadPageAtOffset(filePath, 0, databaseInfo.PageSize)
 
 	ParseSchemaRecords(&databaseInfo, databaseInfo.TableAmount, &firstPage)
-	ParseRecordCellData(&databaseInfo, firstPage)
+	ParseSchemaRecordData(&databaseInfo, firstPage)
 
 	return databaseInfo.GetRecord(tableName)
 }
 
 // ReadTablePage reads a specific table's root page
-func ReadTablePage(filePath string, databaseInfo models.DatabaseInfo, record models.TableRecord, whereClause *models.WhereClause) *models.Page {
+func ReadTablePage(filePath string, databaseInfo models.DatabaseInfo, record models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo) *models.Page {
 	rootPage := record.GetRootPage()
 	pageOffset := int64(databaseInfo.PageSize) * (int64(rootPage) - 1)
 
 	pageData := ReadPageAtOffset(filePath, pageOffset, databaseInfo.PageSize)
 
-	return ParseBTreePage(pageData, databaseInfo, record, whereClause)
+	return ParseBTreePage(pageData, databaseInfo, record, whereClause, columnsToFind)
 }
 
 // ReadPageAtOffset reads a page of data from a specific offset in the database file

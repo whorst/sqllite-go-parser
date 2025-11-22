@@ -58,31 +58,45 @@ func parseSerialTypes(offset *uint16, context *PageParseContextRequest, payload 
 // parseColumnValues parses the actual column values based on their serial types and populates the payload
 func parseColumnValues(offset *uint16, context *PageParseContextRequest, payload *models.RowPayload, decoder Decoder) {
 	// Initialize maps once before the loop
-	payload.ColumnValuesByIndex = make(map[int]*models.ColumnValue)
+	payload.RowValuesByColumnIndex = make(map[int]*models.RowFieldValue)
 
 	// Iterate over serial types map in order (keys are indices)
-	for i := 0; i < len(payload.SerialTypes); i++ {
-		serialType, exists := payload.SerialTypes[i]
+	for index := 0; index < len(payload.SerialTypes); index++ {
+		serialType, exists := payload.SerialTypes[index]
 		if !exists {
 			continue
 		}
 
 		value := parseValueBySerialType(offset, context.PageData, serialType, decoder)
 
+		isCurrColumnWhereClauseColumn := false
+
+		if context.WhereClause != nil && context.WhereClause.HasWhereClause() && index == context.WhereClause.SchemaColumnInfo.Position {
+			isCurrColumnWhereClauseColumn = true
+		}
+		_, isWantedColumn := context.ColumnsToFind[index]
+
+		isColumnNeeded := isCurrColumnWhereClauseColumn || isWantedColumn
+
+		if !isColumnNeeded {
+			continue
+		}
+
 		// Get column by index from the map
-		column, exists := context.Record.ColumnsByIndex[i]
+		column, exists := context.TableRecord.SchemaColumnsByIndex[index]
 		if !exists {
 			continue
 		}
 		colName := column.Name
 
-		colVal := &models.ColumnValue{
+		colVal := &models.RowFieldValue{
 			ColName:    colName,
 			SerialType: serialType,
 			Value:      value,
 		}
 
-		payload.ColumnValuesByIndex[i] = colVal
+		payload.RowValuesByColumnIndex[index] = colVal
+
 	}
 }
 

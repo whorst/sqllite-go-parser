@@ -13,12 +13,13 @@ type PageParseContextRequest struct {
 	Page                  *models.Page
 	PageStartOffset       int
 	DatabaseInfo          models.DatabaseInfo
-	Record                models.TableRecord
+	TableRecord           models.TableRecord
 	WhereClause           *models.WhereClause
+	ColumnsToFind         map[int]*models.SchemaColumnInfo
 }
 
 // ParseBTreePage parses a B-tree page and extracts all cells with their payloads
-func ParseBTreePage(pageData []byte, databaseInfo models.DatabaseInfo, record models.TableRecord, whereClause *models.WhereClause) *models.Page {
+func ParseBTreePage(pageData []byte, databaseInfo models.DatabaseInfo, record models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo) *models.Page {
 	page := &models.Page{
 		PageHeader: nil,
 		Cells:      []*models.Cell{},
@@ -38,8 +39,9 @@ func ParseBTreePage(pageData []byte, databaseInfo models.DatabaseInfo, record mo
 		Page:                  page,
 		PageStartOffset:       pageStartOffset,
 		DatabaseInfo:          databaseInfo,
-		Record:                record,
+		TableRecord:           record,
 		WhereClause:           whereClause,
+		ColumnsToFind:         columnsToFind,
 	}
 
 	parseBTreePageHeader(context)
@@ -114,10 +116,16 @@ func parseCellPayloads(cell *models.Cell, context *PageParseContextRequest) bool
 	}
 	// Check if the WHERE clause column exists and matches the value
 
-	tableColumnInfo, exists := context.Record.ColumnsByName[context.WhereClause.Column]
-	if !exists || cell.RowPayload.ColumnValuesByIndex[tableColumnInfo.Position].Value != context.WhereClause.Value {
+	tableColumnInfo, exists := context.TableRecord.SchemaColumnsByName[context.WhereClause.ColumnName]
+	if !exists || cell.RowPayload.RowValuesByColumnIndex[tableColumnInfo.Position].Value != context.WhereClause.Value {
 		return false
 	}
+
+	// We don't need to return any columns that aren't included in the where clause, so delete where clause columns out of the return map
+	if _, whereClauseColumnInColumnsToReturn := context.ColumnsToFind[context.WhereClause.Position]; !whereClauseColumnInColumnsToReturn {
+		delete(cell.RowPayload.RowValuesByColumnIndex, context.WhereClause.Position)
+	}
+
 	return true
 }
 
