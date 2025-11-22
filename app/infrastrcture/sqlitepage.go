@@ -20,7 +20,7 @@ func ParseSchemaRecords(databaseInfo *models.DatabaseInfo, numberOfCells uint16,
 		}
 
 		retVal = append(retVal, offset)
-		databaseInfo.Records = append(databaseInfo.Records, &models.Record{
+		databaseInfo.TableRecords = append(databaseInfo.TableRecords, &models.TableRecord{
 			RecordOffset:    offset,
 			SerialTypeCodes: []uint64{},
 		})

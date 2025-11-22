@@ -9,11 +9,11 @@ type Cell struct {
 	Offset              uint16
 	TotalBytesOfPayload uint64
 	RowId               uint64
-	Payload             *Payload
+	RowPayload          *RowPayload
 }
 
 // The payload of a cell is where all column values of a row live, which includes the human readable values
-type Payload struct {
+type RowPayload struct {
 	HeaderSize          uint64
 	SerialTypes         map[int]uint64 // Maps index to serial type
 	ColumnValuesByIndex map[int]*ColumnValue

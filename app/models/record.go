@@ -4,7 +4,7 @@ import (
 	"strconv"
 )
 
-type Record struct {
+type TableRecord struct {
 	// A record, for this use case, is effectively just a table
 	RecordOffset    uint16
 	SerialTypeCodes []uint64
@@ -14,22 +14,22 @@ type Record struct {
 	ColumnsByName   map[string]*Column
 }
 
-func (record Record) GetTableName() string {
+func (record TableRecord) GetTableName() string {
 	return record.ColumnInfo[2]
 }
 
-func (record Record) GetRootPage() int {
+func (record TableRecord) GetRootPage() int {
 	r, _ := strconv.Atoi(record.ColumnInfo[3])
 	return r
 }
 
-func (record Record) GetCreateStatement() string {
+func (record TableRecord) GetCreateStatement() string {
 	return record.ColumnInfo[len(record.ColumnInfo)-1]
 }
 
 // GetColumns returns all columns as a slice (for backward compatibility)
 // Returns nil if columns haven't been created yet
-func (record *Record) GetColumns() []*Column {
+func (record *TableRecord) GetColumns() []*Column {
 	if record.ColumnsByIndex == nil {
 		return nil
 	}
@@ -43,12 +43,12 @@ func (record *Record) GetColumns() []*Column {
 }
 
 // HasColumns returns true if columns have been set for this record
-func (record *Record) HasColumns() bool {
+func (record *TableRecord) HasColumns() bool {
 	return record.ColumnsByIndex != nil && len(record.ColumnsByIndex) > 0
 }
 
 // GetColumn returns a column by name, or nil if not found
-func (record *Record) GetColumn(columnToFind string) *Column {
+func (record *TableRecord) GetColumn(columnToFind string) *Column {
 	if record.ColumnsByName == nil {
 		return nil
 	}

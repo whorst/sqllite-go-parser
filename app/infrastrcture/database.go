@@ -27,7 +27,7 @@ func ReadDatabase(filePath string) models.DatabaseInfo {
 }
 
 // FindTableRecord finds a table record by name
-func FindTableRecord(databaseInfo models.DatabaseInfo, filePath string, tableName string) *models.Record {
+func FindTableRecord(databaseInfo models.DatabaseInfo, filePath string, tableName string) *models.TableRecord {
 	firstPage := ReadPageAtOffset(filePath, 0, databaseInfo.PageSize)
 
 	ParseSchemaRecords(&databaseInfo, databaseInfo.TableAmount, &firstPage)
@@ -37,7 +37,7 @@ func FindTableRecord(databaseInfo models.DatabaseInfo, filePath string, tableNam
 }
 
 // ReadTablePage reads a specific table's root page
-func ReadTablePage(filePath string, databaseInfo models.DatabaseInfo, record models.Record, whereClause *models.WhereClause) *models.Page {
+func ReadTablePage(filePath string, databaseInfo models.DatabaseInfo, record models.TableRecord, whereClause *models.WhereClause) *models.Page {
 	rootPage := record.GetRootPage()
 	pageOffset := int64(databaseInfo.PageSize) * (int64(rootPage) - 1)
 

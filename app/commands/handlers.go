@@ -21,7 +21,7 @@ func HandleListTables(databaseInfo models.DatabaseInfo, filePath string) {
 	infrastrcture.ParseRecordCellData(&databaseInfo, firstPage)
 
 	// Prints Table Structure
-	for _, record := range databaseInfo.Records {
+	for _, record := range databaseInfo.TableRecords {
 		tableName := record.ColumnInfo[2]
 		if tableName != "sqlite_sequence" {
 			fmt.Printf("%s \n", tableName)

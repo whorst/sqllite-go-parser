@@ -31,12 +31,12 @@ func readTableCountFromFirstPage(header *[]byte) uint16 {
 func readDatabaseFileHeader(header *[]byte) models.DatabaseInfo {
 	pageSize := readUint16FromBytes(*header, PageSizeOffset)
 	encoding := readUint32FromBytes(*header, EncodingOffset)
-	
+
 	return models.DatabaseInfo{
 		PageSize:          pageSize,
 		Encoding:          encoding,
 		TableAmount:       0,
-		Records:           []*models.Record{},
+		TableRecords:      []*models.TableRecord{},
 		ColumnDefinitions: make(map[string][]string),
 	}
 }

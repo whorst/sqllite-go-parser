@@ -20,9 +20,9 @@ const (
 )
 
 // ParseCellPayload parses a cell's payload (record data) from the page data
-// Returns a Payload struct containing the column values and metadata
-func ParseCellPayload(offset *uint16, context *PageParseContextRequest) *models.Payload {
-	payload := &models.Payload{}
+// Returns a RowPayload struct containing the column values and metadata
+func ParseCellPayload(offset *uint16, context *PageParseContextRequest) *models.RowPayload {
+	payload := &models.RowPayload{}
 	decoder := NewDecoder(context.DatabaseInfo.Encoding)
 
 	// Read the header size varint - this tells us total bytes in header including this varint
@@ -39,7 +39,7 @@ func ParseCellPayload(offset *uint16, context *PageParseContextRequest) *models.
 }
 
 // parseSerialTypes reads all serial type codes from the record header and populates the payload
-func parseSerialTypes(offset *uint16, context *PageParseContextRequest, payload *models.Payload) {
+func parseSerialTypes(offset *uint16, context *PageParseContextRequest, payload *models.RowPayload) {
 	// Initialize the map
 	payload.SerialTypes = make(map[int]uint64)
 
@@ -56,7 +56,7 @@ func parseSerialTypes(offset *uint16, context *PageParseContextRequest, payload 
 }
 
 // parseColumnValues parses the actual column values based on their serial types and populates the payload
-func parseColumnValues(offset *uint16, context *PageParseContextRequest, payload *models.Payload, decoder Decoder) {
+func parseColumnValues(offset *uint16, context *PageParseContextRequest, payload *models.RowPayload, decoder Decoder) {
 	// Initialize maps once before the loop
 	payload.ColumnValuesByIndex = make(map[int]*models.ColumnValue)
 

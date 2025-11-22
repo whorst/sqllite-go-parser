@@ -17,14 +17,14 @@ func (column Column) GetColumnName() string {
 // For multiple columns, prints values separated by | on each line
 func (page Page) PrintValuesOfColumns(columns []Column) {
 	for _, cell := range page.Cells {
-		if cell.Payload == nil {
+		if cell.RowPayload == nil {
 			continue
 		}
 
 		// For single column, use index-based lookup for efficiency
 		if len(columns) == 1 {
 			column := columns[0]
-			colVal, exists := cell.Payload.ColumnValuesByIndex[column.Position]
+			colVal, exists := cell.RowPayload.ColumnValuesByIndex[column.Position]
 			if !exists {
 				continue
 			}
@@ -33,7 +33,7 @@ func (page Page) PrintValuesOfColumns(columns []Column) {
 			// For multiple columns, collect all values and print separated by |
 			values := []string{}
 			for _, column := range columns {
-				colVal, exists := cell.Payload.ColumnValuesByIndex[column.Position]
+				colVal, exists := cell.RowPayload.ColumnValuesByIndex[column.Position]
 				if !exists {
 					values = append(values, "")
 				} else {
