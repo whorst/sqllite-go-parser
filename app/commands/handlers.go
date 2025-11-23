@@ -2,9 +2,10 @@ package commands
 
 import (
 	"fmt"
+	"strings"
+
 	"github.com/codecrafters-io/sqlite-starter-go/app/infrastrcture"
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
-	"strings"
 )
 
 // HandleDatabaseInfo prints database metadata
@@ -42,9 +43,11 @@ func HandleCountQuery(databaseInfo models.DatabaseInfo, filePath string, query s
 	if record == nil {
 		return
 	}
+	rootPage := record.GetRootPage()
+	pageOffset := int64(databaseInfo.PageSize) * (int64(rootPage) - 1)
 
-	page := infrastrcture.ReadTablePage(filePath, databaseInfo, *record, nil, nil)
-	fmt.Println(len(page.Cells))
+	page := infrastrcture.ReadTablePage(filePath, databaseInfo, *record, nil, nil, pageOffset)
+	fmt.Println(len(page.BTreeLeafCells))
 }
 
 // HandleColumnQuery handles SELECT column(s) FROM table [WHERE ...] queries
@@ -110,6 +113,22 @@ func HandleColumnQuery(databaseInfo models.DatabaseInfo, filePath string, query 
 		whereClause.SchemaColumnInfo = whereColumn
 	}
 
-	page := infrastrcture.ReadTablePage(filePath, databaseInfo, *tablerecord, whereClause, columnsToFind)
-	page.PrintValuesOfColumns()
+	rootPage := tablerecord.GetRootPage()
+	pageOffset := int64(databaseInfo.PageSize) * (int64(rootPage) - 1)
+	CallOperation(databaseInfo, filePath, tablerecord, whereClause, columnsToFind, pageOffset)
+
+}
+
+func CallOperation(databaseInfo models.DatabaseInfo, filePath string, tablerecord *models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64) {
+	page := infrastrcture.ReadTablePage(filePath, databaseInfo, *tablerecord, whereClause, columnsToFind, pageOffset)
+	if len(page.BTreeLeafCells) > 0 {
+		page.PrintValuesOfColumns()
+	}
+	for _, cell := range page.BTreeInteriorCells {
+		// LeftChildPointer is a page number, convert to byte offset
+		// Page N starts at offset (N-1) * pageSize
+		childPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
+		CallOperation(databaseInfo, filePath, tablerecord, whereClause, columnsToFind, childPageOffset)
+	}
+
 }

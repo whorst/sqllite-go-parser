@@ -2,6 +2,7 @@ package infrastrcture
 
 import (
 	"encoding/binary"
+
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
@@ -19,23 +20,20 @@ type PageParseContextRequest struct {
 }
 
 // ParseBTreePage parses a B-tree page and extracts all cells with their payloads
-func ParseBTreePage(pageData []byte, databaseInfo models.DatabaseInfo, record models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo) *models.Page {
+func ParseBTreePage(pageData []byte, databaseInfo models.DatabaseInfo, record models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64) *models.Page {
 	page := &models.Page{
-		PageHeader: nil,
-		Cells:      []*models.Cell{},
+		PageHeader:         nil,
+		BTreeLeafCells:     []*models.BTreeLeafCell{},
+		BTreeInteriorCells: []*models.BTreeInteriorCell{},
 	}
 
-	// Page 1 starts with a 100-byte database header, so the B-tree page header starts at offset 100
-	// Other pages start at offset 0
-	pageStartOffset := getPageStartOffset(record.GetRootPage())
-
-	// The cell pointer array immediately follows the B-tree page header
-	cellPointerArrayStart := pageStartOffset + PageHeaderSize
+	actualPageNumber := int((pageOffset / int64(databaseInfo.PageSize)) + 1)
+	pageStartOffset := getPageStartOffset(actualPageNumber) // Use actual page number, not root page!
 
 	context := &PageParseContextRequest{
 		PageData:              pageData,
 		PageHeader:            nil, // Will be set by parseBTreePageHeader
-		CellPointerArrayStart: cellPointerArrayStart,
+		CellPointerArrayStart: pageStartOffset + PageHeaderSize,
 		Page:                  page,
 		PageStartOffset:       pageStartOffset,
 		DatabaseInfo:          databaseInfo,
@@ -44,7 +42,14 @@ func ParseBTreePage(pageData []byte, databaseInfo models.DatabaseInfo, record mo
 		ColumnsToFind:         columnsToFind,
 	}
 
+	// The cell pointer array immediately follows the B-tree page header
+
 	parseBTreePageHeader(context)
+
+	if context.PageHeader.IsInteriorPage() {
+		context.CellPointerArrayStart = pageStartOffset + PageHeaderSizeInterior
+	}
+
 	page.PageHeader = context.PageHeader
 	parseCellPointers(context)
 
@@ -62,39 +67,57 @@ func getPageStartOffset(rootPage int) int {
 
 // parseBTreePageHeader extracts the B-tree page header from the page data and populates the context
 func parseBTreePageHeader(context *PageParseContextRequest) {
-	context.PageHeader = &models.PageHeader{
+	header := &models.PageHeader{
 		BTreePageType:     context.PageData[context.PageStartOffset+PageHeaderTypeOffset],
 		FirstFreeBlock:    readUint16(context.PageData, context.PageStartOffset+PageHeaderFirstFreeBlock),
 		NumberOfCells:     readUint16(context.PageData, context.PageStartOffset+PageHeaderNumCellsOffset),
 		ContentAreaStart:  readUint16(context.PageData, context.PageStartOffset+PageHeaderContentStart),
 		NumberOfFreeBytes: context.PageData[context.PageStartOffset+PageHeaderFreeBytes],
-		RightPointer:      readUint32(context.PageData, context.PageStartOffset+PageHeaderRightPointer),
 	}
+	//https://www.sqlite.org/fileformat.html#b_tree_pages
+	if header.IsInteriorPage() {
+		header.RightPointer = readUint32(context.PageData, context.PageStartOffset+PageHeaderRightPointer)
+	}
+
+	context.PageHeader = header
+
 }
 
-// parseCellPointers reads the cell pointer array and creates Cell objects with their offsets
+// parseCellPointers reads the cell pointer array and creates BTreeLeafCell objects with their offsets
 func parseCellPointers(context *PageParseContextRequest) {
 	cellPointerOffset := context.CellPointerArrayStart
 
 	for i := uint16(0); i < context.PageHeader.NumberOfCells; i++ {
-		// Cell pointer is a 16-bit offset relative to the start of the page
+		// BTreeLeafCell pointer is a 16-bit offset relative to the start of the page
 		cellRelativeOffset := readUint16(context.PageData, cellPointerOffset)
 		// Convert to absolute offset within the pageData buffer
 		cellAbsoluteOffset := uint16(context.PageStartOffset) + cellRelativeOffset
 
-		cell := &models.Cell{
-			Offset: cellAbsoluteOffset,
-		}
-		shouldIncludeInResults := parseCellPayloads(cell, context)
-		if shouldIncludeInResults {
-			context.Page.Cells = append(context.Page.Cells, cell)
+		shouldIncludeInResults := true
+		switch context.PageHeader.BTreePageType {
+		case 5:
+			// 0x05
+			bTreeInteriorCell := &models.BTreeInteriorCell{
+				Offset: cellAbsoluteOffset,
+			}
+			parseCellPayloadsForInteriorTableBTreePage(bTreeInteriorCell, context)
+			context.Page.BTreeInteriorCells = append(context.Page.BTreeInteriorCells, bTreeInteriorCell)
+		case 13:
+			// 0x0d
+			cell := &models.BTreeLeafCell{
+				Offset: cellAbsoluteOffset,
+			}
+			shouldIncludeInResults = parseCellPayloadsForLeafTableBTreePage(cell, context)
+			if shouldIncludeInResults {
+				context.Page.BTreeLeafCells = append(context.Page.BTreeLeafCells, cell)
+			}
 		}
 		cellPointerOffset += 2 // Each cell pointer is 2 bytes
 	}
 }
 
 // parseCellPayloads reads and parses the payload for each cell
-func parseCellPayloads(cell *models.Cell, context *PageParseContextRequest) bool {
+func parseCellPayloadsForLeafTableBTreePage(cell *models.BTreeLeafCell, context *PageParseContextRequest) bool {
 	if cell.Offset >= uint16(len(context.PageData)) {
 		return false // Skip invalid offsets
 	}
@@ -108,7 +131,8 @@ func parseCellPayloads(cell *models.Cell, context *PageParseContextRequest) bool
 	cell.RowId, _ = ReadVarInt(offsetPtr, context.PageData, false)
 
 	// Parse the cell payload (record data)
-	cell.RowPayload = ParseCellPayload(offsetPtr, context)
+	// Pass rowId so INTEGER PRIMARY KEY columns can use it
+	cell.RowPayload = ParseCellPayload(offsetPtr, context, cell.RowId)
 
 	// Apply WHERE clause filtering if present
 	if context.WhereClause == nil || !context.WhereClause.HasWhereClause() {
@@ -127,6 +151,25 @@ func parseCellPayloads(cell *models.Cell, context *PageParseContextRequest) bool
 	}
 
 	return true
+}
+
+func parseCellPayloadsForInteriorTableBTreePage(cell *models.BTreeInteriorCell, context *PageParseContextRequest) {
+	// 0x05
+	if cell.Offset >= uint16(len(context.PageData)) {
+		return
+	}
+
+	// Make a copy of the offset so we don't modify the original
+	offset := cell.Offset
+	offsetPtr := &offset
+
+	// Read cell header: payload size (varint) and row ID (varint)
+	leftChildPointer := readUint32(context.PageData, int(offset))
+	offset += 4
+	integerKey, _ := ReadVarInt(offsetPtr, context.PageData, false)
+
+	cell.LeftChildPointer = int64(leftChildPointer)
+	cell.IntegerKey = int(integerKey)
 }
 
 // readUint16 reads a 16-bit unsigned integer from the byte slice at the given offset (big-endian)

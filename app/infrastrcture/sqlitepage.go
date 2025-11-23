@@ -20,9 +20,12 @@ func ParseSchemaRecords(databaseInfo *models.DatabaseInfo, numberOfCells uint16,
 		}
 
 		retVal = append(retVal, offset)
+		// Initialize maps to prevent Delve debugger crashes when inspecting nil maps
 		databaseInfo.TableRecords = append(databaseInfo.TableRecords, &models.TableRecord{
-			RecordOffset:    offset,
-			SerialTypeCodes: []uint64{},
+			RecordOffset:         offset,
+			SerialTypeCodes:      []uint64{},
+			SchemaColumnsByIndex: make(map[int]*models.SchemaColumnInfo),
+			SchemaColumnsByName:  make(map[string]*models.SchemaColumnInfo),
 		})
 		startIndex += 2
 	}

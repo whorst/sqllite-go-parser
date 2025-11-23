@@ -1,6 +1,8 @@
 package infrastrcture
 
 import (
+	"fmt"
+
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
@@ -21,7 +23,8 @@ const (
 
 // ParseCellPayload parses a cell's payload (record data) from the page data
 // Returns a RowPayload struct containing the column values and metadata
-func ParseCellPayload(offset *uint16, context *PageParseContextRequest) *models.RowPayload {
+// rowId is the rowid from the cell header (used for INTEGER PRIMARY KEY columns)
+func ParseCellPayload(offset *uint16, context *PageParseContextRequest, rowId uint64) *models.RowPayload {
 	payload := &models.RowPayload{}
 	decoder := NewDecoder(context.DatabaseInfo.Encoding)
 
@@ -33,7 +36,7 @@ func ParseCellPayload(offset *uint16, context *PageParseContextRequest) *models.
 	parseSerialTypes(offset, context, payload)
 
 	// Parse the actual column values based on the serial types and populate payload
-	parseColumnValues(offset, context, payload, decoder)
+	parseColumnValues(offset, context, payload, decoder, rowId)
 
 	return payload
 }
@@ -46,6 +49,9 @@ func parseSerialTypes(offset *uint16, context *PageParseContextRequest, payload 
 	var totalBytesRead uint64 = 0
 	index := 0
 
+	if payload.HeaderSize == 0 {
+		return
+	}
 	// Read serial types until we've consumed all bytes in the header (minus the size varint itself)
 	for totalBytesRead < payload.HeaderSize-1 {
 		serialType, readBytes := ReadVarInt(offset, context.PageData, false)
@@ -56,7 +62,8 @@ func parseSerialTypes(offset *uint16, context *PageParseContextRequest, payload 
 }
 
 // parseColumnValues parses the actual column values based on their serial types and populates the payload
-func parseColumnValues(offset *uint16, context *PageParseContextRequest, payload *models.RowPayload, decoder Decoder) {
+// rowId is used for INTEGER PRIMARY KEY columns (which have serial type 0 at index 0)
+func parseColumnValues(offset *uint16, context *PageParseContextRequest, payload *models.RowPayload, decoder Decoder, rowId uint64) {
 	// Initialize maps once before the loop
 	payload.RowValuesByColumnIndex = make(map[int]*models.RowFieldValue)
 
@@ -67,7 +74,17 @@ func parseColumnValues(offset *uint16, context *PageParseContextRequest, payload
 			continue
 		}
 
-		value := parseValueBySerialType(offset, context.PageData, serialType, decoder)
+		// Check if this is an INTEGER PRIMARY KEY column (index 0 with serial type 0)
+		// In SQLite, INTEGER PRIMARY KEY columns are stored as rowid, not in the payload
+		// The payload has serial type 0 (NULL) for such columns
+		var value string
+		if index == 0 && serialType == 0 {
+			// Check if the first column is likely an INTEGER PRIMARY KEY
+			// If serial type is 0 at index 0, use rowId as the value
+			value = fmt.Sprintf("%d", rowId)
+		} else {
+			value = parseValueBySerialType(offset, context.PageData, serialType, decoder)
+		}
 
 		isCurrColumnWhereClauseColumn := false
 

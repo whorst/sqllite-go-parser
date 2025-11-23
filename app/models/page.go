@@ -1,10 +1,14 @@
 package models
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 type Page struct {
-	PageHeader *PageHeader
-	Cells      []*Cell
+	PageHeader         *PageHeader
+	BTreeLeafCells     []*BTreeLeafCell
+	BTreeInteriorCells []*BTreeInteriorCell
 }
 
 type PageHeader struct {
@@ -16,25 +20,34 @@ type PageHeader struct {
 	RightPointer      uint32
 }
 
+func (pageHeader PageHeader) IsInteriorPage() bool {
+	return pageHeader.BTreePageType == 2 || pageHeader.BTreePageType == 5
+}
+
 // PrintValuesOfColumns prints values for one or more columns
 // For a single column, prints one value per line
 // For multiple columns, prints values separated by | on each line
 func (page Page) PrintValuesOfColumns() {
-	for _, cell := range page.Cells {
-		if cell.RowPayload == nil {
+	for _, bTreeLeafCell := range page.BTreeLeafCells {
+		if bTreeLeafCell.RowPayload == nil {
 			continue
 		}
-
+		retVal := []string{}
 		index := 0
-		for _, rowColumn := range cell.RowPayload.RowValuesByColumnIndex {
-			if index > 0 {
-				fmt.Printf("|%s", rowColumn.Value)
+		if idColumn, exists := bTreeLeafCell.RowPayload.RowValuesByColumnIndex[0]; exists {
+			retVal = append(retVal, idColumn.Value)
+		}
+		for key, rowColumn := range bTreeLeafCell.RowPayload.RowValuesByColumnIndex {
+			if key == 0 {
+				//	If the key represents the id of the DB, we skip printing it since we did it above
+				index++
 				continue
-			} else {
-				fmt.Printf("%s", rowColumn.Value)
 			}
+			retVal = append(retVal, rowColumn.Value)
 			index++
 		}
-		fmt.Println()
+		result := strings.Join(retVal, "|")
+
+		fmt.Println(result)
 	}
 }

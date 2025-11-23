@@ -1,10 +1,16 @@
 package models
 
-type Cell struct {
+type BTreeLeafCell struct {
 	Offset              uint16
 	TotalBytesOfPayload uint64
 	RowId               uint64
 	RowPayload          *RowPayload
+}
+
+type BTreeInteriorCell struct {
+	Offset           uint16
+	LeftChildPointer int64
+	IntegerKey       int
 }
 
 // The payload of a cell is where all column values of a row live, which includes the human readable values

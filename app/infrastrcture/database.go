@@ -3,10 +3,11 @@ package infrastrcture
 import (
 	"bytes"
 	"encoding/binary"
-	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 	"io"
 	"log"
 	"os"
+
+	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
 // ReadDatabase reads the database file and returns database info
@@ -37,13 +38,9 @@ func FindTableRecord(databaseInfo models.DatabaseInfo, filePath string, tableNam
 }
 
 // ReadTablePage reads a specific table's root page
-func ReadTablePage(filePath string, databaseInfo models.DatabaseInfo, record models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo) *models.Page {
-	rootPage := record.GetRootPage()
-	pageOffset := int64(databaseInfo.PageSize) * (int64(rootPage) - 1)
-
+func ReadTablePage(filePath string, databaseInfo models.DatabaseInfo, record models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64) *models.Page {
 	pageData := ReadPageAtOffset(filePath, pageOffset, databaseInfo.PageSize)
-
-	return ParseBTreePage(pageData, databaseInfo, record, whereClause, columnsToFind)
+	return ParseBTreePage(pageData, databaseInfo, record, whereClause, columnsToFind, pageOffset)
 }
 
 // ReadPageAtOffset reads a page of data from a specific offset in the database file
