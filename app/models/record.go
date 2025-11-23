@@ -47,10 +47,21 @@ func (record *TableRecord) HasColumns() bool {
 	return record.SchemaColumnsByIndex != nil && len(record.SchemaColumnsByIndex) > 0
 }
 
-// GetColumnByColumnName returns a column by name, or nil if not found
-func (record *TableRecord) GetColumnByColumnName(columnToFind string) *SchemaColumnInfo {
+// GetSchemaColumnByColumnName returns a column by name, or nil if not found
+func (record *TableRecord) GetSchemaColumnByColumnName(columnToFind string) *SchemaColumnInfo {
 	if record.SchemaColumnsByName == nil {
 		return nil
 	}
 	return record.SchemaColumnsByName[columnToFind]
+}
+
+// GetSchemaColumnByColumnName returns a column by name, or nil if not found
+func (record *TableRecord) GetSchemaColumnByColumnIndex(columnToFind int) *SchemaColumnInfo {
+	if record.SchemaColumnsByName == nil {
+		return nil
+	}
+	if _, exists := record.SchemaColumnsByIndex[columnToFind]; !exists {
+		return nil
+	}
+	return record.SchemaColumnsByIndex[columnToFind]
 }

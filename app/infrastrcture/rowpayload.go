@@ -26,7 +26,7 @@ const (
 // rowId is the rowid from the cell header (used for INTEGER PRIMARY KEY columns)
 func ParseCellPayload(offset *uint16, context *PageParseContextRequest, rowId uint64) *models.RowPayload {
 	payload := &models.RowPayload{}
-	decoder := NewDecoder(context.DatabaseInfo.Encoding)
+	decoder := NewDecoder(context.Encoding)
 
 	// Read the header size varint - this tells us total bytes in header including this varint
 	headerSize, _ := ReadVarInt(offset, context.PageData, false)
@@ -88,10 +88,10 @@ func parseColumnValues(offset *uint16, context *PageParseContextRequest, payload
 
 		isCurrColumnWhereClauseColumn := false
 
-		if context.WhereClause != nil && context.WhereClause.HasWhereClause() && index == context.WhereClause.SchemaColumnInfo.Position {
+		if context.WhereClause != nil && context.WhereClause.HasWhereClause() && index == context.WhereClause.GetWhereClausePosition() {
 			isCurrColumnWhereClauseColumn = true
 		}
-		_, isWantedColumn := context.ColumnsToFind[index]
+		_, isWantedColumn := context.SchemaColumnsToFind[index]
 
 		isColumnNeeded := isCurrColumnWhereClauseColumn || isWantedColumn
 
@@ -100,11 +100,11 @@ func parseColumnValues(offset *uint16, context *PageParseContextRequest, payload
 		}
 
 		// Get column by index from the map
-		column, exists := context.TableRecord.SchemaColumnsByIndex[index]
-		if !exists {
+		schemaColumn := context.GetSchemaColumnByColumnIndex(index)
+		if schemaColumn == nil {
 			continue
 		}
-		colName := column.Name
+		colName := schemaColumn.Name
 
 		colVal := &models.RowFieldValue{
 			ColName:    colName,

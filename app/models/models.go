@@ -4,7 +4,7 @@ type BTreeLeafCell struct {
 	Offset              uint16
 	TotalBytesOfPayload uint64
 	RowId               uint64
-	RowPayload          *RowPayload
+	*RowPayload
 }
 
 type BTreeInteriorCell struct {
@@ -18,6 +18,14 @@ type RowPayload struct {
 	HeaderSize             uint64
 	SerialTypes            map[int]uint64 // Maps index to serial type
 	RowValuesByColumnIndex map[int]*RowFieldValue
+}
+
+func (rowPayload RowPayload) GetRowValueByColumnIndex(indexToFind int) *RowFieldValue {
+	return rowPayload.RowValuesByColumnIndex[indexToFind]
+}
+
+func (rowPayload RowPayload) GetAllRowValuesByColumnIndex() map[int]*RowFieldValue {
+	return rowPayload.RowValuesByColumnIndex
 }
 
 // RowFieldValue represents a single column value with its serial type

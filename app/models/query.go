@@ -10,6 +10,10 @@ type WhereClause struct {
 	*SchemaColumnInfo
 }
 
+func (wc WhereClause) GetWhereClausePosition() int {
+	return wc.SchemaColumnInfo.Position
+}
+
 // HasWhereClause returns true if the WhereClause is valid (non-empty column)
 func (wc *WhereClause) HasWhereClause() bool {
 	return wc != nil && wc.ColumnName != ""

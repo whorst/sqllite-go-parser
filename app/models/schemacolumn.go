@@ -1,9 +1,10 @@
 package models
 
 type SchemaColumnInfo struct {
-	Name     string
-	RawInfo  []string
-	Position int
+	Name            string
+	RawInfo         []string
+	Position        int
+	QueryIndexOrder int
 }
 
 func (column SchemaColumnInfo) GetColumnName() string {

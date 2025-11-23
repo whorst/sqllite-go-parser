@@ -20,6 +20,10 @@ type PageHeader struct {
 	RightPointer      uint32
 }
 
+func (pageHeader PageHeader) GetBTreePageType() byte {
+	return pageHeader.BTreePageType
+}
+
 func (pageHeader PageHeader) IsInteriorPage() bool {
 	return pageHeader.BTreePageType == 2 || pageHeader.BTreePageType == 5
 }
@@ -27,23 +31,17 @@ func (pageHeader PageHeader) IsInteriorPage() bool {
 // PrintValuesOfColumns prints values for one or more columns
 // For a single column, prints one value per line
 // For multiple columns, prints values separated by | on each line
-func (page Page) PrintValuesOfColumns() {
+func (page Page) PrintValuesOfColumns(tableRecord *TableRecord) {
 	for _, bTreeLeafCell := range page.BTreeLeafCells {
 		if bTreeLeafCell.RowPayload == nil {
 			continue
 		}
-		retVal := []string{}
+		retVal := make([]string, len(bTreeLeafCell.GetAllRowValuesByColumnIndex()))
 		index := 0
-		if idColumn, exists := bTreeLeafCell.RowPayload.RowValuesByColumnIndex[0]; exists {
-			retVal = append(retVal, idColumn.Value)
-		}
-		for key, rowColumn := range bTreeLeafCell.RowPayload.RowValuesByColumnIndex {
-			if key == 0 {
-				//	If the key represents the id of the DB, we skip printing it since we did it above
-				index++
-				continue
-			}
-			retVal = append(retVal, rowColumn.Value)
+
+		for key, rowColumn := range bTreeLeafCell.GetAllRowValuesByColumnIndex() {
+			currSchemaColumn := tableRecord.GetSchemaColumnByColumnIndex(key)
+			retVal[currSchemaColumn.QueryIndexOrder] = rowColumn.Value
 			index++
 		}
 		result := strings.Join(retVal, "|")

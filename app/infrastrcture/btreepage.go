@@ -8,15 +8,15 @@ import (
 
 // PageParseContextRequest contains all the context needed for parsing a B-tree page
 type PageParseContextRequest struct {
-	PageData              []byte
-	PageHeader            *models.PageHeader
+	PageData []byte
+	*models.PageHeader
 	CellPointerArrayStart int
-	Page                  *models.Page
-	PageStartOffset       int
-	DatabaseInfo          models.DatabaseInfo
-	TableRecord           models.TableRecord
-	WhereClause           *models.WhereClause
-	ColumnsToFind         map[int]*models.SchemaColumnInfo
+	*models.Page
+	PageStartOffset int
+	models.DatabaseInfo
+	models.TableRecord
+	*models.WhereClause
+	SchemaColumnsToFind map[int]*models.SchemaColumnInfo
 }
 
 // ParseBTreePage parses a B-tree page and extracts all cells with their payloads
@@ -39,14 +39,14 @@ func ParseBTreePage(pageData []byte, databaseInfo models.DatabaseInfo, record mo
 		DatabaseInfo:          databaseInfo,
 		TableRecord:           record,
 		WhereClause:           whereClause,
-		ColumnsToFind:         columnsToFind,
+		SchemaColumnsToFind:   columnsToFind,
 	}
 
 	// The cell pointer array immediately follows the B-tree page header
 
 	parseBTreePageHeader(context)
 
-	if context.PageHeader.IsInteriorPage() {
+	if context.IsInteriorPage() {
 		context.CellPointerArrayStart = pageStartOffset + PageHeaderSizeInterior
 	}
 
@@ -87,21 +87,21 @@ func parseBTreePageHeader(context *PageParseContextRequest) {
 func parseCellPointers(context *PageParseContextRequest) {
 	cellPointerOffset := context.CellPointerArrayStart
 
-	for i := uint16(0); i < context.PageHeader.NumberOfCells; i++ {
+	for i := uint16(0); i < context.NumberOfCells; i++ {
 		// BTreeLeafCell pointer is a 16-bit offset relative to the start of the page
 		cellRelativeOffset := readUint16(context.PageData, cellPointerOffset)
 		// Convert to absolute offset within the pageData buffer
 		cellAbsoluteOffset := uint16(context.PageStartOffset) + cellRelativeOffset
 
 		shouldIncludeInResults := true
-		switch context.PageHeader.BTreePageType {
+		switch context.GetBTreePageType() {
 		case 5:
 			// 0x05
 			bTreeInteriorCell := &models.BTreeInteriorCell{
 				Offset: cellAbsoluteOffset,
 			}
 			parseCellPayloadsForInteriorTableBTreePage(bTreeInteriorCell, context)
-			context.Page.BTreeInteriorCells = append(context.Page.BTreeInteriorCells, bTreeInteriorCell)
+			context.BTreeInteriorCells = append(context.BTreeInteriorCells, bTreeInteriorCell)
 		case 13:
 			// 0x0d
 			cell := &models.BTreeLeafCell{
@@ -109,7 +109,7 @@ func parseCellPointers(context *PageParseContextRequest) {
 			}
 			shouldIncludeInResults = parseCellPayloadsForLeafTableBTreePage(cell, context)
 			if shouldIncludeInResults {
-				context.Page.BTreeLeafCells = append(context.Page.BTreeLeafCells, cell)
+				context.BTreeLeafCells = append(context.BTreeLeafCells, cell)
 			}
 		}
 		cellPointerOffset += 2 // Each cell pointer is 2 bytes
@@ -140,13 +140,13 @@ func parseCellPayloadsForLeafTableBTreePage(cell *models.BTreeLeafCell, context 
 	}
 	// Check if the WHERE clause column exists and matches the value
 
-	tableColumnInfo, exists := context.TableRecord.SchemaColumnsByName[context.WhereClause.ColumnName]
-	if !exists || cell.RowPayload.RowValuesByColumnIndex[tableColumnInfo.Position].Value != context.WhereClause.Value {
+	tableColumnInfo := context.GetSchemaColumnByColumnName(context.WhereClause.ColumnName)
+	if tableColumnInfo == nil || cell.GetRowValueByColumnIndex(tableColumnInfo.Position).Value != context.WhereClause.Value {
 		return false
 	}
 
 	// We don't need to return any columns that aren't included in the where clause, so delete where clause columns out of the return map
-	if _, whereClauseColumnInColumnsToReturn := context.ColumnsToFind[context.WhereClause.Position]; !whereClauseColumnInColumnsToReturn {
+	if _, whereClauseColumnInColumnsToReturn := context.SchemaColumnsToFind[context.GetWhereClausePosition()]; !whereClauseColumnInColumnsToReturn {
 		delete(cell.RowPayload.RowValuesByColumnIndex, context.WhereClause.Position)
 	}
 

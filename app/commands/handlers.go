@@ -100,16 +100,17 @@ func HandleColumnQuery(databaseInfo models.DatabaseInfo, filePath string, query 
 
 	// Get all requested columns
 	columnsToFind := map[int]*models.SchemaColumnInfo{}
-	for _, columnName := range columnNames {
-		column := tablerecord.GetColumnByColumnName(columnName)
+	for index, columnName := range columnNames {
+		column := tablerecord.GetSchemaColumnByColumnName(columnName)
 		if column == nil {
 			return // Return early if any column is not found
 		}
 		columnsToFind[column.Position] = column
+		column.QueryIndexOrder = index
 	}
 
 	if whereClause != nil && whereClause.HasWhereClause() {
-		whereColumn := tablerecord.GetColumnByColumnName(whereClause.ColumnName)
+		whereColumn := tablerecord.GetSchemaColumnByColumnName(whereClause.ColumnName)
 		whereClause.SchemaColumnInfo = whereColumn
 	}
 
@@ -122,7 +123,7 @@ func HandleColumnQuery(databaseInfo models.DatabaseInfo, filePath string, query 
 func CallOperation(databaseInfo models.DatabaseInfo, filePath string, tablerecord *models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64) {
 	page := infrastrcture.ReadTablePage(filePath, databaseInfo, *tablerecord, whereClause, columnsToFind, pageOffset)
 	if len(page.BTreeLeafCells) > 0 {
-		page.PrintValuesOfColumns()
+		page.PrintValuesOfColumns(tablerecord)
 	}
 	for _, cell := range page.BTreeInteriorCells {
 		// LeftChildPointer is a page number, convert to byte offset
