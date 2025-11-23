@@ -37,10 +37,30 @@ func FindTableRecord(databaseInfo models.DatabaseInfo, filePath string, tableNam
 	return databaseInfo.GetRecord(tableName)
 }
 
+// ReadTablePageRequest contains all the parameters needed to read a table page
+type ReadTablePageRequest struct {
+	FilePath      string
+	DatabaseInfo  models.DatabaseInfo
+	TableRecord   models.TableRecord
+	WhereClause   *models.WhereClause
+	ColumnsToFind map[int]*models.SchemaColumnInfo
+	PageOffset    int64
+}
+
 // ReadTablePage reads a specific table's root page
-func ReadTablePage(filePath string, databaseInfo models.DatabaseInfo, record models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64) *models.Page {
-	pageData := ReadPageAtOffset(filePath, pageOffset, databaseInfo.PageSize)
-	return ParseBTreePage(pageData, databaseInfo, record, whereClause, columnsToFind, pageOffset)
+func ReadTablePage(request *ReadTablePageRequest) *models.Page {
+	pageDataByteArray := ReadPageAtOffset(request.FilePath, request.PageOffset, request.DatabaseInfo.PageSize)
+	
+	parseRequest := &ParseBTreePageRequest{
+		PageDataByteArray: pageDataByteArray,
+		DatabaseInfo:      request.DatabaseInfo,
+		TableRecord:       request.TableRecord,
+		WhereClause:       request.WhereClause,
+		ColumnsToFind:     request.ColumnsToFind,
+		PageOffset:        request.PageOffset,
+	}
+	
+	return ParseBTreePage(parseRequest)
 }
 
 // ReadPageAtOffset reads a page of data from a specific offset in the database file

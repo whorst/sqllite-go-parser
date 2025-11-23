@@ -6,40 +6,37 @@ import (
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
-// PageParseContextRequest contains all the context needed for parsing a B-tree page
-type PageParseContextRequest struct {
-	PageData []byte
-	*models.PageHeader
-	CellPointerArrayStart int
-	*models.Page
-	PageStartOffset int
-	models.DatabaseInfo
-	models.TableRecord
-	*models.WhereClause
-	SchemaColumnsToFind map[int]*models.SchemaColumnInfo
+// ParseBTreePageRequest contains all the parameters needed to parse a B-tree page
+type ParseBTreePageRequest struct {
+	PageDataByteArray []byte
+	DatabaseInfo      models.DatabaseInfo
+	TableRecord       models.TableRecord
+	WhereClause       *models.WhereClause
+	ColumnsToFind     map[int]*models.SchemaColumnInfo
+	PageOffset        int64
 }
 
 // ParseBTreePage parses a B-tree page and extracts all cells with their payloads
-func ParseBTreePage(pageData []byte, databaseInfo models.DatabaseInfo, record models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64) *models.Page {
+func ParseBTreePage(request *ParseBTreePageRequest) *models.Page {
 	page := &models.Page{
 		PageHeader:         nil,
 		BTreeLeafCells:     []*models.BTreeLeafCell{},
 		BTreeInteriorCells: []*models.BTreeInteriorCell{},
 	}
 
-	actualPageNumber := int((pageOffset / int64(databaseInfo.PageSize)) + 1)
+	actualPageNumber := int((request.PageOffset / int64(request.DatabaseInfo.PageSize)) + 1)
 	pageStartOffset := getPageStartOffset(actualPageNumber) // Use actual page number, not root page!
 
 	context := &PageParseContextRequest{
-		PageData:              pageData,
+		PageDataByteArray:     request.PageDataByteArray,
 		PageHeader:            nil, // Will be set by parseBTreePageHeader
 		CellPointerArrayStart: pageStartOffset + PageHeaderSize,
 		Page:                  page,
 		PageStartOffset:       pageStartOffset,
-		DatabaseInfo:          databaseInfo,
-		TableRecord:           record,
-		WhereClause:           whereClause,
-		SchemaColumnsToFind:   columnsToFind,
+		DatabaseInfo:          request.DatabaseInfo,
+		TableRecord:           request.TableRecord,
+		WhereClause:           request.WhereClause,
+		SchemaColumnsToFind:   request.ColumnsToFind,
 	}
 
 	// The cell pointer array immediately follows the B-tree page header
@@ -65,18 +62,31 @@ func getPageStartOffset(rootPage int) int {
 	return 0
 }
 
+// PageParseContextRequest contains all the context needed for parsing a B-tree page
+type PageParseContextRequest struct {
+	PageDataByteArray []byte
+	*models.PageHeader
+	CellPointerArrayStart int
+	*models.Page
+	PageStartOffset int
+	models.DatabaseInfo
+	models.TableRecord
+	*models.WhereClause
+	SchemaColumnsToFind map[int]*models.SchemaColumnInfo
+}
+
 // parseBTreePageHeader extracts the B-tree page header from the page data and populates the context
 func parseBTreePageHeader(context *PageParseContextRequest) {
 	header := &models.PageHeader{
-		BTreePageType:     context.PageData[context.PageStartOffset+PageHeaderTypeOffset],
-		FirstFreeBlock:    readUint16(context.PageData, context.PageStartOffset+PageHeaderFirstFreeBlock),
-		NumberOfCells:     readUint16(context.PageData, context.PageStartOffset+PageHeaderNumCellsOffset),
-		ContentAreaStart:  readUint16(context.PageData, context.PageStartOffset+PageHeaderContentStart),
-		NumberOfFreeBytes: context.PageData[context.PageStartOffset+PageHeaderFreeBytes],
+		BTreePageType:     context.PageDataByteArray[context.PageStartOffset+PageHeaderTypeOffset],
+		FirstFreeBlock:    readUint16(context.PageDataByteArray, context.PageStartOffset+PageHeaderFirstFreeBlock),
+		NumberOfCells:     readUint16(context.PageDataByteArray, context.PageStartOffset+PageHeaderNumCellsOffset),
+		ContentAreaStart:  readUint16(context.PageDataByteArray, context.PageStartOffset+PageHeaderContentStart),
+		NumberOfFreeBytes: context.PageDataByteArray[context.PageStartOffset+PageHeaderFreeBytes],
 	}
 	//https://www.sqlite.org/fileformat.html#b_tree_pages
 	if header.IsInteriorPage() {
-		header.RightPointer = readUint32(context.PageData, context.PageStartOffset+PageHeaderRightPointer)
+		header.RightPointer = readUint32(context.PageDataByteArray, context.PageStartOffset+PageHeaderRightPointer)
 	}
 
 	context.PageHeader = header
@@ -89,8 +99,8 @@ func parseCellPointers(context *PageParseContextRequest) {
 
 	for i := uint16(0); i < context.NumberOfCells; i++ {
 		// BTreeLeafCell pointer is a 16-bit offset relative to the start of the page
-		cellRelativeOffset := readUint16(context.PageData, cellPointerOffset)
-		// Convert to absolute offset within the pageData buffer
+		cellRelativeOffset := readUint16(context.PageDataByteArray, cellPointerOffset)
+		// Convert to absolute offset within the pageDataByteArray buffer
 		cellAbsoluteOffset := uint16(context.PageStartOffset) + cellRelativeOffset
 
 		shouldIncludeInResults := true
@@ -118,7 +128,7 @@ func parseCellPointers(context *PageParseContextRequest) {
 
 // parseCellPayloads reads and parses the payload for each cell
 func parseCellPayloadsForLeafTableBTreePage(cell *models.BTreeLeafCell, context *PageParseContextRequest) bool {
-	if cell.Offset >= uint16(len(context.PageData)) {
+	if cell.Offset >= uint16(len(context.PageDataByteArray)) {
 		return false // Skip invalid offsets
 	}
 
@@ -127,27 +137,27 @@ func parseCellPayloadsForLeafTableBTreePage(cell *models.BTreeLeafCell, context 
 	offsetPtr := &offset
 
 	// Read cell header: payload size (varint) and row ID (varint)
-	cell.TotalBytesOfPayload, _ = ReadVarInt(offsetPtr, context.PageData, false)
-	cell.RowId, _ = ReadVarInt(offsetPtr, context.PageData, false)
+	cell.TotalBytesOfPayload, _ = ReadVarInt(offsetPtr, context.PageDataByteArray, false)
+	cell.RowId, _ = ReadVarInt(offsetPtr, context.PageDataByteArray, false)
 
 	// Parse the cell payload (record data)
 	// Pass rowId so INTEGER PRIMARY KEY columns can use it
 	cell.RowPayload = ParseCellPayload(offsetPtr, context, cell.RowId)
 
 	// Apply WHERE clause filtering if present
-	if context.WhereClause == nil || !context.WhereClause.HasWhereClause() {
+	if context.WhereClause == nil || !context.HasWhereClause() {
 		return true
 	}
 	// Check if the WHERE clause column exists and matches the value
 
-	tableColumnInfo := context.GetSchemaColumnByColumnName(context.WhereClause.ColumnName)
+	tableColumnInfo := context.GetSchemaColumnByColumnIndex(context.GetWhereClausePosition())
 	if tableColumnInfo == nil || cell.GetRowValueByColumnIndex(tableColumnInfo.Position).Value != context.WhereClause.Value {
 		return false
 	}
 
 	// We don't need to return any columns that aren't included in the where clause, so delete where clause columns out of the return map
 	if _, whereClauseColumnInColumnsToReturn := context.SchemaColumnsToFind[context.GetWhereClausePosition()]; !whereClauseColumnInColumnsToReturn {
-		delete(cell.RowPayload.RowValuesByColumnIndex, context.WhereClause.Position)
+		delete(cell.RowPayload.RowValuesByColumnIndex, context.GetWhereClausePosition())
 	}
 
 	return true
@@ -155,7 +165,7 @@ func parseCellPayloadsForLeafTableBTreePage(cell *models.BTreeLeafCell, context 
 
 func parseCellPayloadsForInteriorTableBTreePage(cell *models.BTreeInteriorCell, context *PageParseContextRequest) {
 	// 0x05
-	if cell.Offset >= uint16(len(context.PageData)) {
+	if cell.Offset >= uint16(len(context.PageDataByteArray)) {
 		return
 	}
 
@@ -164,9 +174,9 @@ func parseCellPayloadsForInteriorTableBTreePage(cell *models.BTreeInteriorCell, 
 	offsetPtr := &offset
 
 	// Read cell header: payload size (varint) and row ID (varint)
-	leftChildPointer := readUint32(context.PageData, int(offset))
+	leftChildPointer := readUint32(context.PageDataByteArray, int(offset))
 	offset += 4
-	integerKey, _ := ReadVarInt(offsetPtr, context.PageData, false)
+	integerKey, _ := ReadVarInt(offsetPtr, context.PageDataByteArray, false)
 
 	cell.LeftChildPointer = int64(leftChildPointer)
 	cell.IntegerKey = int(integerKey)

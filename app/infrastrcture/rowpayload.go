@@ -29,7 +29,7 @@ func ParseCellPayload(offset *uint16, context *PageParseContextRequest, rowId ui
 	decoder := NewDecoder(context.Encoding)
 
 	// Read the header size varint - this tells us total bytes in header including this varint
-	headerSize, _ := ReadVarInt(offset, context.PageData, false)
+	headerSize, _ := ReadVarInt(offset, context.PageDataByteArray, false)
 	payload.HeaderSize = headerSize
 
 	// Read all serial type codes from the header and populate payload
@@ -54,7 +54,7 @@ func parseSerialTypes(offset *uint16, context *PageParseContextRequest, payload 
 	}
 	// Read serial types until we've consumed all bytes in the header (minus the size varint itself)
 	for totalBytesRead < payload.HeaderSize-1 {
-		serialType, readBytes := ReadVarInt(offset, context.PageData, false)
+		serialType, readBytes := ReadVarInt(offset, context.PageDataByteArray, false)
 		payload.SerialTypes[index] = serialType
 		totalBytesRead += readBytes
 		index++
@@ -83,12 +83,12 @@ func parseColumnValues(offset *uint16, context *PageParseContextRequest, payload
 			// If serial type is 0 at index 0, use rowId as the value
 			value = fmt.Sprintf("%d", rowId)
 		} else {
-			value = parseValueBySerialType(offset, context.PageData, serialType, decoder)
+			value = parseValueBySerialType(offset, context.PageDataByteArray, serialType, decoder)
 		}
 
 		isCurrColumnWhereClauseColumn := false
 
-		if context.WhereClause != nil && context.WhereClause.HasWhereClause() && index == context.WhereClause.GetWhereClausePosition() {
+		if context.WhereClause != nil && context.HasWhereClause() && index == context.GetWhereClausePosition() {
 			isCurrColumnWhereClauseColumn = true
 		}
 		_, isWantedColumn := context.SchemaColumnsToFind[index]
@@ -118,7 +118,7 @@ func parseColumnValues(offset *uint16, context *PageParseContextRequest, payload
 }
 
 // parseValueBySerialType parses a single value based on its serial type code
-func parseValueBySerialType(offset *uint16, pageData []byte, serialType uint64, decoder Decoder) string {
+func parseValueBySerialType(offset *uint16, pageDataByteArray []byte, serialType uint64, decoder Decoder) string {
 	switch serialType {
 	case SerialTypeNULL, SerialTypeZero, SerialTypeOne, SerialTypeEmptyString, SerialTypeEmptyBlob:
 		// Zero-byte values: NULL, 0, 1, empty string, empty blob
@@ -127,16 +127,16 @@ func parseValueBySerialType(offset *uint16, pageData []byte, serialType uint64, 
 
 	case SerialTypeReserved:
 		// Reserved for internal use - read as varint but don't use the value
-		ReadVarInt(offset, pageData, false)
+		ReadVarInt(offset, pageDataByteArray, false)
 		return ""
 
 	default:
-		return parseVariableLengthValue(offset, pageData, serialType, decoder)
+		return parseVariableLengthValue(offset, pageDataByteArray, serialType, decoder)
 	}
 }
 
 // parseVariableLengthValue parses BLOB or text values based on serial type
-func parseVariableLengthValue(offset *uint16, pageData []byte, serialType uint64, decoder Decoder) string {
+func parseVariableLengthValue(offset *uint16, pageDataByteArray []byte, serialType uint64, decoder Decoder) string {
 	var dataLength uint16
 	var isText bool
 
@@ -151,13 +151,13 @@ func parseVariableLengthValue(offset *uint16, pageData []byte, serialType uint64
 	}
 
 	// Bounds check
-	if *offset >= uint16(len(pageData)) || *offset+dataLength > uint16(len(pageData)) {
+	if *offset >= uint16(len(pageDataByteArray)) || *offset+dataLength > uint16(len(pageDataByteArray)) {
 		// Bounds check failed - return empty string to maintain array length
 		return ""
 	}
 
 	// Extract the data bytes
-	dataBytes := pageData[*offset : *offset+dataLength]
+	dataBytes := pageDataByteArray[*offset : *offset+dataLength]
 	*offset += dataLength
 
 	// Decode if it's text, otherwise return as raw string

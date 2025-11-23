@@ -46,7 +46,15 @@ func HandleCountQuery(databaseInfo models.DatabaseInfo, filePath string, query s
 	rootPage := record.GetRootPage()
 	pageOffset := int64(databaseInfo.PageSize) * (int64(rootPage) - 1)
 
-	page := infrastrcture.ReadTablePage(filePath, databaseInfo, *record, nil, nil, pageOffset)
+	request := &infrastrcture.ReadTablePageRequest{
+		FilePath:      filePath,
+		DatabaseInfo:  databaseInfo,
+		TableRecord:   *record,
+		WhereClause:   nil,
+		ColumnsToFind: nil,
+		PageOffset:    pageOffset,
+	}
+	page := infrastrcture.ReadTablePage(request)
 	fmt.Println(len(page.BTreeLeafCells))
 }
 
@@ -121,7 +129,15 @@ func HandleColumnQuery(databaseInfo models.DatabaseInfo, filePath string, query 
 }
 
 func CallOperation(databaseInfo models.DatabaseInfo, filePath string, tablerecord *models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64) {
-	page := infrastrcture.ReadTablePage(filePath, databaseInfo, *tablerecord, whereClause, columnsToFind, pageOffset)
+	request := &infrastrcture.ReadTablePageRequest{
+		FilePath:      filePath,
+		DatabaseInfo:  databaseInfo,
+		TableRecord:   *tablerecord,
+		WhereClause:   whereClause,
+		ColumnsToFind: columnsToFind,
+		PageOffset:    pageOffset,
+	}
+	page := infrastrcture.ReadTablePage(request)
 	if len(page.BTreeLeafCells) > 0 {
 		page.PrintValuesOfColumns(tablerecord)
 	}
