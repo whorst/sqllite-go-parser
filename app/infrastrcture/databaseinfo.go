@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
@@ -46,6 +47,24 @@ func readUint16FromBytes(data []byte, offset int) uint16 {
 	var value uint16
 	if err := binary.Read(bytes.NewReader(data[offset:offset+2]), binary.BigEndian, &value); err != nil {
 		fmt.Println("Failed to read uint16:", err)
+		return 0
+	}
+	return value
+}
+
+func readInt16FromBytes(data []byte, offset int) uint16 {
+	var value uint16
+	if err := binary.Read(bytes.NewReader(data[offset:offset+2]), binary.BigEndian, &value); err != nil {
+		fmt.Println("Failed to read uint16:", err)
+		return 0
+	}
+	return value
+}
+
+func readInt24FromBytes(data []byte, offset int) uint32 {
+	var value uint32
+	if err := binary.Read(bytes.NewReader(data[offset:offset+3]), binary.BigEndian, &value); err != nil {
+		fmt.Println("Failed to read uint24:", err)
 		return 0
 	}
 	return value

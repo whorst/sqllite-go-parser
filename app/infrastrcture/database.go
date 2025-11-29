@@ -28,11 +28,12 @@ func ReadDatabase(filePath string) models.DatabaseInfo {
 }
 
 // FindTableRecord finds a table record by name
-func FindTableRecord(databaseInfo models.DatabaseInfo, filePath string, tableName string) *models.TableRecord {
+func FindTableRecord(databaseInfo *models.DatabaseInfo, filePath string, tableName string) *models.TableRecord {
 	firstPage := ReadPageAtOffset(filePath, 0, databaseInfo.PageSize)
 
-	ParseSchemaRecords(&databaseInfo, databaseInfo.TableAmount, &firstPage)
-	ParseSchemaRecordData(&databaseInfo, firstPage)
+	ParseSchemaRecords(databaseInfo, databaseInfo.TableAmount, &firstPage)
+	ParseSchemaRecordData(databaseInfo, firstPage)
+	databaseInfo.CreateColumnNameIndexMap()
 
 	return databaseInfo.GetRecord(tableName)
 }
@@ -50,16 +51,16 @@ type ReadTablePageRequest struct {
 // ReadTablePage reads a specific table's root page
 func ReadTablePage(request *ReadTablePageRequest) *models.Page {
 	pageDataByteArray := ReadPageAtOffset(request.FilePath, request.PageOffset, request.DatabaseInfo.PageSize)
-	
-	parseRequest := &ParseBTreePageRequest{
-		PageDataByteArray: pageDataByteArray,
-		DatabaseInfo:      request.DatabaseInfo,
-		TableRecord:       request.TableRecord,
-		WhereClause:       request.WhereClause,
-		ColumnsToFind:     request.ColumnsToFind,
-		PageOffset:        request.PageOffset,
+
+	parseRequest := &PageParseContextRequest{
+		PageDataByteArray:   pageDataByteArray,
+		DatabaseInfo:        request.DatabaseInfo,
+		TableRecord:         request.TableRecord,
+		WhereClause:         request.WhereClause,
+		SchemaColumnsToFind: request.ColumnsToFind,
+		PageStartOffset:     int(request.PageOffset),
 	}
-	
+
 	return ParseBTreePage(parseRequest)
 }
 

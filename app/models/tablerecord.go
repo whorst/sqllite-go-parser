@@ -12,6 +12,7 @@ type TableRecord struct {
 	RootPage             *Page
 	SchemaColumnsByIndex map[int]*SchemaColumnInfo
 	SchemaColumnsByName  map[string]*SchemaColumnInfo
+	IsIndex              bool
 }
 
 func (record TableRecord) GetTableName() string {

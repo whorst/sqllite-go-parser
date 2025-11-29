@@ -12,6 +12,22 @@ type BTreeInteriorCell struct {
 	LeftChildPointer int64
 	IntegerKey       int
 }
+type BTreeIndexInteriorCell struct {
+	LeftChildPointer               int64
+	TotalNumberOfBytesOfKeyPayload int
+	// We need to get the payload
+	FirstOverflowPage int64
+	Offset            uint16
+	*RowPayload
+}
+
+type BTreeIndexLeafCell struct {
+	TotalNumberOfBytesOfKeyPayload int
+	// The initial portion of the payload is next
+	FirstPageOfOverflow int64 // This is omitted if all payloads fit onto the b tree page
+	Offset              uint16
+	*RowPayload
+}
 
 // The payload of a cell is where all column values of a row live, which includes the human readable values
 type RowPayload struct {

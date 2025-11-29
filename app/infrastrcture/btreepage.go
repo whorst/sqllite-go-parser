@@ -6,25 +6,30 @@ import (
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
-// ParseBTreePageRequest contains all the parameters needed to parse a B-tree page
-type ParseBTreePageRequest struct {
+// PageParseContextRequest contains all the context needed for parsing a B-tree page
+type PageParseContextRequest struct {
 	PageDataByteArray []byte
-	DatabaseInfo      models.DatabaseInfo
-	TableRecord       models.TableRecord
-	WhereClause       *models.WhereClause
-	ColumnsToFind     map[int]*models.SchemaColumnInfo
-	PageOffset        int64
+	*models.PageHeader
+	CellPointerArrayStart int
+	*models.Page
+	PageStartOffset int
+	models.DatabaseInfo
+	models.TableRecord
+	*models.WhereClause
+	SchemaColumnsToFind map[int]*models.SchemaColumnInfo
 }
 
 // ParseBTreePage parses a B-tree page and extracts all cells with their payloads
-func ParseBTreePage(request *ParseBTreePageRequest) *models.Page {
+func ParseBTreePage(request *PageParseContextRequest) *models.Page {
 	page := &models.Page{
-		PageHeader:         nil,
-		BTreeLeafCells:     []*models.BTreeLeafCell{},
-		BTreeInteriorCells: []*models.BTreeInteriorCell{},
+		PageHeader:              nil,
+		BTreeLeafCells:          []*models.BTreeLeafCell{},
+		BTreeInteriorCells:      []*models.BTreeInteriorCell{},
+		BTreeIndexLeafCells:     []*models.BTreeIndexLeafCell{},
+		BTreeIndexInteriorCells: []*models.BTreeIndexInteriorCell{},
 	}
 
-	actualPageNumber := int((request.PageOffset / int64(request.DatabaseInfo.PageSize)) + 1)
+	actualPageNumber := (request.PageStartOffset/int(request.DatabaseInfo.PageSize) + 1)
 	pageStartOffset := getPageStartOffset(actualPageNumber) // Use actual page number, not root page!
 
 	context := &PageParseContextRequest{
@@ -36,10 +41,8 @@ func ParseBTreePage(request *ParseBTreePageRequest) *models.Page {
 		DatabaseInfo:          request.DatabaseInfo,
 		TableRecord:           request.TableRecord,
 		WhereClause:           request.WhereClause,
-		SchemaColumnsToFind:   request.ColumnsToFind,
+		SchemaColumnsToFind:   request.SchemaColumnsToFind,
 	}
-
-	// The cell pointer array immediately follows the B-tree page header
 
 	parseBTreePageHeader(context)
 
@@ -60,19 +63,6 @@ func getPageStartOffset(rootPage int) int {
 		return Page1DatabaseHeaderSize
 	}
 	return 0
-}
-
-// PageParseContextRequest contains all the context needed for parsing a B-tree page
-type PageParseContextRequest struct {
-	PageDataByteArray []byte
-	*models.PageHeader
-	CellPointerArrayStart int
-	*models.Page
-	PageStartOffset int
-	models.DatabaseInfo
-	models.TableRecord
-	*models.WhereClause
-	SchemaColumnsToFind map[int]*models.SchemaColumnInfo
 }
 
 // parseBTreePageHeader extracts the B-tree page header from the page data and populates the context
@@ -100,7 +90,8 @@ func parseCellPointers(context *PageParseContextRequest) {
 	for i := uint16(0); i < context.NumberOfCells; i++ {
 		// BTreeLeafCell pointer is a 16-bit offset relative to the start of the page
 		cellRelativeOffset := readUint16(context.PageDataByteArray, cellPointerOffset)
-		// Convert to absolute offset within the pageDataByteArray buffer
+		// cellRelativeOffset is relative to the start of the page data in PageDataByteArray
+		// For page 1, PageDataByteArray includes the 100-byte database header, so we need to account for it
 		cellAbsoluteOffset := uint16(context.PageStartOffset) + cellRelativeOffset
 
 		shouldIncludeInResults := true
@@ -121,9 +112,111 @@ func parseCellPointers(context *PageParseContextRequest) {
 			if shouldIncludeInResults {
 				context.BTreeLeafCells = append(context.BTreeLeafCells, cell)
 			}
+		case 2:
+			// 0x02 - Index interior page
+			cell := &models.BTreeIndexInteriorCell{
+				Offset: cellAbsoluteOffset,
+			}
+			shouldIncludeInResults = parseCellPayloadsForBTreeIndexInteriorCell(cell, context)
+			if shouldIncludeInResults {
+				context.BTreeIndexInteriorCells = append(context.BTreeIndexInteriorCells, cell)
+			}
+		case 10:
+			//0x05 - Index leaf page
+			cell := &models.BTreeIndexLeafCell{
+				TotalNumberOfBytesOfKeyPayload: 0,
+				// The initial portion of the payload is next
+				FirstPageOfOverflow: 0,
+				Offset:              cellAbsoluteOffset,
+			}
+			shouldIncludeInResults = parseCellPayloadsForBTreeIndexLeafCell(cell, context)
+			if shouldIncludeInResults {
+				context.BTreeIndexLeafCells = append(context.BTreeIndexLeafCells, cell)
+			}
 		}
+
 		cellPointerOffset += 2 // Each cell pointer is 2 bytes
 	}
+}
+
+func parseCellPayloadsForBTreeIndexInteriorCell(cell *models.BTreeIndexInteriorCell, context *PageParseContextRequest) bool {
+	if cell.Offset >= uint16(len(context.PageDataByteArray)) {
+		return false // Skip invalid offsets
+	}
+
+	// Make a copy of the offset so we don't modify the original
+	offset := cell.Offset
+	offsetPtr := &offset
+
+	// Read left child pointer (4 bytes)
+	if int(offset)+4 > len(context.PageDataByteArray) {
+		return false // Not enough bytes for left child pointer
+	}
+	leftChildPointer := readUint32(context.PageDataByteArray, int(offset))
+	offset += 4
+
+	// Read total number of bytes of key payload (varint)
+	totalNumberOfBytesOfKeyPayload, _ := ReadVarInt(offsetPtr, context.PageDataByteArray, false)
+
+	// Parse the index cell payload
+	cell.RowPayload = ParseIndexCellPayload(offsetPtr, context, int(totalNumberOfBytesOfKeyPayload))
+
+	// The overflow page pointer is only present if the payload overflows
+	// Calculate if payload overflows using SQLite formula
+	U := int(context.PageSize)
+	X := ((U - 12) * 64 / 255) - 23
+	P := int(totalNumberOfBytesOfKeyPayload)
+
+	var firstPageOfOverflowPageList uint32 = 0
+	if P > X {
+		// Payload overflows, so overflow pointer should be present
+		// Check bounds before reading
+		if int(offset)+4 <= len(context.PageDataByteArray) {
+			firstPageOfOverflowPageList = readUint32(context.PageDataByteArray, int(offset))
+		}
+	}
+
+	cell.LeftChildPointer = int64(leftChildPointer)
+	cell.TotalNumberOfBytesOfKeyPayload = int(totalNumberOfBytesOfKeyPayload)
+	cell.FirstOverflowPage = int64(firstPageOfOverflowPageList)
+
+	return true
+}
+
+func parseCellPayloadsForBTreeIndexLeafCell(cell *models.BTreeIndexLeafCell, context *PageParseContextRequest) bool {
+	if cell.Offset >= uint16(len(context.PageDataByteArray)) {
+		return false // Skip invalid offsets
+	}
+
+	// Make a copy of the offset so we don't modify the original
+	offset := cell.Offset
+	offsetPtr := &offset
+
+	// Read total number of bytes of key payload (varint)
+	totalNumberOfBytesOfKeyPayload, _ := ReadVarInt(offsetPtr, context.PageDataByteArray, false)
+
+	// Parse the index cell payload
+	cell.RowPayload = ParseIndexCellPayload(offsetPtr, context, int(totalNumberOfBytesOfKeyPayload))
+
+	// The overflow page pointer is only present if the payload overflows
+	// Calculate if payload overflows using SQLite formula
+	U := int(context.PageSize)
+	X := ((U - 12) * 64 / 255) - 23
+	P := int(totalNumberOfBytesOfKeyPayload)
+
+	var firstPageOfOverflowPageList uint32 = 0
+	if P > X {
+		// Payload overflows, so overflow pointer should be present
+		// Check bounds before reading
+		if int(offset)+4 <= len(context.PageDataByteArray) {
+			firstPageOfOverflowPageList = readUint32(context.PageDataByteArray, int(offset))
+		}
+	}
+
+	cell.TotalNumberOfBytesOfKeyPayload = int(totalNumberOfBytesOfKeyPayload)
+	cell.FirstPageOfOverflow = int64(firstPageOfOverflowPageList)
+
+	return true
 }
 
 // parseCellPayloads reads and parses the payload for each cell

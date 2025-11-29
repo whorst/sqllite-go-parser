@@ -60,7 +60,7 @@ func TestSelectNameFromApplesWhereNameHoneycrispWithOutput(t *testing.T) {
 
 	// Add assertions here if you want to verify specific behavior
 	// For example, you could check that the table record was found:
-	tableRecord := infrastrcture.FindTableRecord(databaseInfo, sampleDBPath, "apples")
+	tableRecord := infrastrcture.FindTableRecord(&databaseInfo, sampleDBPath, "apples")
 	if tableRecord == nil {
 		t.Fatal("Table record for 'apples' not found")
 	}
@@ -86,6 +86,32 @@ func TestSelectSuperheroes(t *testing.T) {
 	databaseInfo := infrastrcture.ReadDatabase(sampleDBPath)
 
 	query := "SELECT id, name FROM superheroes WHERE eye_color = 'Pink Eyes'"
+
+	// Execute the query
+	// Set breakpoint HERE to debug - step into HandleColumnQuery to avoid Delve crash
+	HandleColumnQuery(databaseInfo, sampleDBPath, query)
+}
+
+func TestSelectCompaniesIndex(t *testing.T) {
+	// Get the path to sample.db relative to the test file location
+	// Test runs from app/commands, so we need to go up two levels to repo root
+	sampleDBPath := filepath.Join("..", "..", "companies.db")
+
+	// Get absolute path to handle any working directory issues
+	absPath, err := filepath.Abs(sampleDBPath)
+	if err == nil {
+		sampleDBPath = absPath
+	}
+
+	// Check if sample.db exists
+	if _, err := os.Stat(sampleDBPath); os.IsNotExist(err) {
+		t.Fatalf("sample.db not found at %s. Please ensure sample.db exists in the repo root", sampleDBPath)
+	}
+
+	// Read database
+	databaseInfo := infrastrcture.ReadDatabase(sampleDBPath)
+
+	query := "SELECT id, name FROM companies WHERE country = 'eritrea'"
 
 	// Execute the query
 	// Set breakpoint HERE to debug - step into HandleColumnQuery to avoid Delve crash

@@ -6,9 +6,11 @@ import (
 )
 
 type Page struct {
-	PageHeader         *PageHeader
-	BTreeLeafCells     []*BTreeLeafCell
-	BTreeInteriorCells []*BTreeInteriorCell
+	PageHeader              *PageHeader
+	BTreeLeafCells          []*BTreeLeafCell
+	BTreeInteriorCells      []*BTreeInteriorCell
+	BTreeIndexLeafCells     []*BTreeIndexLeafCell
+	BTreeIndexInteriorCells []*BTreeIndexInteriorCell
 }
 
 type PageHeader struct {
@@ -42,6 +44,29 @@ func (page Page) PrintValuesOfColumns(tableRecord *TableRecord) {
 		for key, rowColumn := range bTreeLeafCell.GetAllRowValuesByColumnIndex() {
 			currSchemaColumn := tableRecord.GetSchemaColumnByColumnIndex(key)
 			retVal[currSchemaColumn.QueryIndexOrder] = rowColumn.Value
+			index++
+		}
+		result := strings.Join(retVal, "|")
+
+		fmt.Println(result)
+	}
+}
+
+func (page Page) PrintValuesOfIndexColumn(tableRecord *TableRecord) {
+	for _, bTreeIndexLeafCell := range page.BTreeIndexLeafCells {
+		if bTreeIndexLeafCell.RowPayload == nil {
+			continue
+		}
+		retVal := make([]string, len(bTreeIndexLeafCell.GetAllRowValuesByColumnIndex()))
+		index := 0
+
+		for key, rowColumn := range bTreeIndexLeafCell.GetAllRowValuesByColumnIndex() {
+			if key > 0 {
+				retVal[key] = rowColumn.Value
+			} else {
+				currSchemaColumn := tableRecord.GetSchemaColumnByColumnIndex(key)
+				retVal[currSchemaColumn.QueryIndexOrder] = rowColumn.Value
+			}
 			index++
 		}
 		result := strings.Join(retVal, "|")

@@ -2,18 +2,21 @@ package infrastrcture
 
 import (
 	"fmt"
+	"strconv"
 
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
 // Serial type code constants for SQLite record format
 const (
-	SerialTypeNULL        = 0  // NULL value
-	SerialTypeZero        = 8  // 0 (zero)
-	SerialTypeOne         = 9  // 1 (one)
-	SerialTypeEmptyString = 12 // Empty string
-	SerialTypeEmptyBlob   = 13 // Empty blob
-	SerialTypeReserved    = 10 // Reserved for internal use
+	SerialTypeNULL                   = 0  // NULL value
+	SerialType16BitTwosComplementInt = 2  // Reserved for internal use
+	SerialType24BitTwosComplementInt = 3  // Reserved for internal use
+	SerialTypeZero                   = 8  // 0 (zero)
+	SerialTypeOne                    = 9  // 1 (one)
+	SerialTypeEmptyString            = 12 // Empty string
+	SerialTypeEmptyBlob              = 13 // Empty blob
+	SerialTypeReserved               = 10 // Reserved for internal use
 
 	// Serial type calculation constants
 	SerialTypeBlobBase = 12 // BLOB: (N-12)/2 bytes (for even N >= 12)
@@ -37,6 +40,28 @@ func ParseCellPayload(offset *uint16, context *PageParseContextRequest, rowId ui
 
 	// Parse the actual column values based on the serial types and populate payload
 	parseColumnValues(offset, context, payload, decoder, rowId)
+
+	return payload
+}
+
+// ParseIndexCellPayload parses an index cell's payload (record data) from the page data
+// Index cells use the same record format as table cells, but without a rowId in the header
+// totalBytes is the total number of bytes in the key payload (for validation)
+// Returns a RowPayload struct containing the indexed column values and metadata
+func ParseIndexCellPayload(offset *uint16, context *PageParseContextRequest, totalBytes int) *models.RowPayload {
+	payload := &models.RowPayload{}
+	decoder := NewDecoder(context.Encoding)
+
+	// Read the header size varint - this tells us total bytes in header including this varint
+	headerSize, _ := ReadVarInt(offset, context.PageDataByteArray, false)
+	payload.HeaderSize = headerSize
+
+	// Read all serial type codes from the header and populate payload
+	parseSerialTypes(offset, context, payload)
+
+	// Parse the actual column values based on the serial types and populate payload
+	// Index cells don't have rowId, so we parse all values normally (no INTEGER PRIMARY KEY special case)
+	parseColumnValues(offset, context, payload, decoder, 69696)
 
 	return payload
 }
@@ -101,10 +126,17 @@ func parseColumnValues(offset *uint16, context *PageParseContextRequest, payload
 
 		// Get column by index from the map
 		schemaColumn := context.GetSchemaColumnByColumnIndex(index)
-		if schemaColumn == nil {
+		if schemaColumn == nil && !context.TableRecord.IsIndex {
 			continue
 		}
-		colName := schemaColumn.Name
+
+		var colName string
+
+		if schemaColumn == nil && context.TableRecord.IsIndex {
+			colName = "id"
+		} else {
+			colName = schemaColumn.Name
+		}
 
 		colVal := &models.RowFieldValue{
 			ColName:    colName,
@@ -113,7 +145,6 @@ func parseColumnValues(offset *uint16, context *PageParseContextRequest, payload
 		}
 
 		payload.RowValuesByColumnIndex[index] = colVal
-
 	}
 }
 
@@ -124,6 +155,15 @@ func parseValueBySerialType(offset *uint16, pageDataByteArray []byte, serialType
 		// Zero-byte values: NULL, 0, 1, empty string, empty blob
 		// We append empty string to maintain correct index mapping with column positions
 		return ""
+
+	case SerialType16BitTwosComplementInt:
+		intVal := readInt16FromBytes(pageDataByteArray, int(*offset))
+		*offset += 2
+		return strconv.FormatUint(uint64(intVal), 10)
+	case SerialType24BitTwosComplementInt:
+		intVal := readInt24FromBytes(pageDataByteArray, int(*offset))
+		*offset += 3
+		return strconv.FormatUint(uint64(intVal), 10)
 
 	case SerialTypeReserved:
 		// Reserved for internal use - read as varint but don't use the value

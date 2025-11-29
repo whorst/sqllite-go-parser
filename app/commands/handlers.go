@@ -39,7 +39,7 @@ func HandleCountQuery(databaseInfo models.DatabaseInfo, filePath string, query s
 	}
 	tableName := words[3]
 
-	record := infrastrcture.FindTableRecord(databaseInfo, filePath, tableName)
+	record := infrastrcture.FindTableRecord(&databaseInfo, filePath, tableName)
 	if record == nil {
 		return
 	}
@@ -101,7 +101,7 @@ func HandleColumnQuery(databaseInfo models.DatabaseInfo, filePath string, query 
 		return
 	}
 
-	tablerecord := infrastrcture.FindTableRecord(databaseInfo, filePath, tableName)
+	tablerecord := infrastrcture.FindTableRecord(&databaseInfo, filePath, tableName)
 	if tablerecord == nil {
 		return
 	}
@@ -117,10 +117,24 @@ func HandleColumnQuery(databaseInfo models.DatabaseInfo, filePath string, query 
 		column.QueryIndexOrder = index
 	}
 
-	if whereClause != nil && whereClause.HasWhereClause() {
+	whereClauseExists := whereClause != nil && whereClause.HasWhereClause()
+	whereClauseColumnIsIndex := false
+
+	if whereClauseExists {
 		whereColumn := tablerecord.GetSchemaColumnByColumnName(whereClause.ColumnName)
 		whereClause.SchemaColumnInfo = whereColumn
+		_, whereClauseColumnIsIndex = databaseInfo.ColumnIndexes[whereClause.ColumnName]
 	}
+
+	if whereClauseExists && whereClauseColumnIsIndex {
+		columnIndexTableRecord := databaseInfo.ColumnIndexes[whereClause.ColumnName]
+		columnIndexTableRecord.IsIndex = true
+		indexRootPage := columnIndexTableRecord.GetRootPage()
+		pageOffset := int64(databaseInfo.PageSize) * (int64(indexRootPage) - 1)
+		CallOperationIndex(databaseInfo, filePath, columnIndexTableRecord, whereClause, columnsToFind, pageOffset)
+	}
+
+	fmt.Println(databaseInfo.ColumnIndexes)
 
 	rootPage := tablerecord.GetRootPage()
 	pageOffset := int64(databaseInfo.PageSize) * (int64(rootPage) - 1)
@@ -146,6 +160,27 @@ func CallOperation(databaseInfo models.DatabaseInfo, filePath string, tablerecor
 		// Page N starts at offset (N-1) * pageSize
 		childPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
 		CallOperation(databaseInfo, filePath, tablerecord, whereClause, columnsToFind, childPageOffset)
+	}
+}
+
+func CallOperationIndex(databaseInfo models.DatabaseInfo, filePath string, tablerecord *models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64) {
+	request := &infrastrcture.ReadTablePageRequest{
+		FilePath:      filePath,
+		DatabaseInfo:  databaseInfo,
+		TableRecord:   *tablerecord,
+		WhereClause:   whereClause,
+		ColumnsToFind: columnsToFind,
+		PageOffset:    pageOffset,
+	}
+	page := infrastrcture.ReadTablePage(request)
+	if len(page.BTreeIndexLeafCells) > 0 {
+		page.PrintValuesOfIndexColumn(tablerecord)
+	}
+	for _, cell := range page.BTreeIndexInteriorCells {
+		// LeftChildPointer is a page number, convert to byte offset
+		// Page N starts at offset (N-1) * pageSize
+		childPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
+		CallOperationIndex(databaseInfo, filePath, tablerecord, whereClause, columnsToFind, childPageOffset)
 	}
 
 }
