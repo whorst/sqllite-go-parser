@@ -1,5 +1,7 @@
 package models
 
+import "fmt"
+
 type BTreeLeafCell struct {
 	Offset              uint16
 	TotalBytesOfPayload uint64
@@ -49,4 +51,8 @@ type RowFieldValue struct {
 	SerialType uint64
 	Value      string
 	ColName    string
+}
+
+func (rfv RowFieldValue) GetString() string {
+	return fmt.Sprintf("Column Name: %s, Column Value: %s", rfv.ColName, rfv.Value)
 }

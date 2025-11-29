@@ -164,6 +164,7 @@ func CallOperation(databaseInfo models.DatabaseInfo, filePath string, tablerecor
 }
 
 func CallOperationIndex(databaseInfo models.DatabaseInfo, filePath string, tablerecord *models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64) {
+
 	request := &infrastrcture.ReadTablePageRequest{
 		FilePath:      filePath,
 		DatabaseInfo:  databaseInfo,
@@ -173,14 +174,34 @@ func CallOperationIndex(databaseInfo models.DatabaseInfo, filePath string, table
 		PageOffset:    pageOffset,
 	}
 	page := infrastrcture.ReadTablePage(request)
-	if len(page.BTreeIndexLeafCells) > 0 {
-		page.PrintValuesOfIndexColumn(tablerecord)
-	}
+	//if len(page.BTreeIndexLeafCells) > 0 {
+	//	page.PrintValuesOfIndexColumn(tablerecord)
+	//}
 	for _, cell := range page.BTreeIndexInteriorCells {
-		// LeftChildPointer is a page number, convert to byte offset
-		// Page N starts at offset (N-1) * pageSize
 		childPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
 		CallOperationIndex(databaseInfo, filePath, tablerecord, whereClause, columnsToFind, childPageOffset)
+		for _, rowColVals := range cell.RowValuesByColumnIndex {
+			//columnMatchexs := rowColVals.ColName == whereClause.ColumnName
+			//if columnMatches && rowColVals.Value > whereClause.Value {
+			// LeftChildPointer is a page number, convert to byte offset
+			// Page N starts at offset (N-1) * pageSize
+			//}
+			//fmt.Println(">>>>>>>>>>>>>>>>>> ", rowColVals.ColName, whereClause.ColumnName, rowColVals.Value, whereClause.Value)
+			//valueMatches := rowColVals.Value == whereClause.Value
+			//if valueMatches {
+			//} else if columnMatches && rowColVals.Value == whereClause.Value {
+			fmt.Println(">>>>>>>>>>>>> 1", cell.LeftChildPointer, rowColVals.GetString())
+			//	childPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
+			//	CallOperationIndex(databaseInfo, filePath, tablerecord, whereClause, columnsToFind, childPageOffset)
+			//} else if columnMatches && rowColVals.Value < whereClause.Value {
+			//	return
+		}
+		println()
 	}
-
+	for _, cell := range page.BTreeIndexLeafCells {
+		for _, rowColVals := range cell.RowValuesByColumnIndex {
+			fmt.Println(">>>>>>>>>>>>> 2", rowColVals.GetString())
+		}
+		println()
+	}
 }

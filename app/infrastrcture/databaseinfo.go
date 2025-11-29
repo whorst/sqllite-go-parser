@@ -62,11 +62,17 @@ func readInt16FromBytes(data []byte, offset int) uint16 {
 }
 
 func readInt24FromBytes(data []byte, offset int) uint32 {
-	var value uint32
-	if err := binary.Read(bytes.NewReader(data[offset:offset+3]), binary.BigEndian, &value); err != nil {
-		fmt.Println("Failed to read uint24:", err)
+	// Check bounds before reading
+	if offset < 0 || offset+3 > len(data) {
+		fmt.Println("Failed to read uint24: bounds check failed")
 		return 0
 	}
+	// Read 3 bytes and construct 24-bit value manually
+	// Big-endian: first byte is most significant
+	var value uint32
+	value = uint32(data[offset]) << 16
+	value |= uint32(data[offset+1]) << 8
+	value |= uint32(data[offset+2])
 	return value
 }
 

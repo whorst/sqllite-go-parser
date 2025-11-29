@@ -118,8 +118,12 @@ func parseCellPointers(context *PageParseContextRequest) {
 				Offset: cellAbsoluteOffset,
 			}
 			shouldIncludeInResults = parseCellPayloadsForBTreeIndexInteriorCell(cell, context)
-			if shouldIncludeInResults {
-				context.BTreeIndexInteriorCells = append(context.BTreeIndexInteriorCells, cell)
+
+			for _, rowFieldValue := range cell.RowValuesByColumnIndex {
+				if len(context.BTreeIndexLeafCells) == 0 && rowFieldValue.ColName == context.WhereClause.ColumnName && rowFieldValue.Value >= context.WhereClause.Value {
+					context.BTreeIndexInteriorCells = append(context.BTreeIndexInteriorCells, cell)
+					break
+				}
 			}
 		case 10:
 			//0x05 - Index leaf page
@@ -130,8 +134,10 @@ func parseCellPointers(context *PageParseContextRequest) {
 				Offset:              cellAbsoluteOffset,
 			}
 			shouldIncludeInResults = parseCellPayloadsForBTreeIndexLeafCell(cell, context)
-			if shouldIncludeInResults {
-				context.BTreeIndexLeafCells = append(context.BTreeIndexLeafCells, cell)
+			for _, rowFieldValue := range cell.RowValuesByColumnIndex {
+				if len(context.BTreeIndexLeafCells) == 0 && rowFieldValue.ColName == context.WhereClause.ColumnName && rowFieldValue.Value >= context.WhereClause.Value {
+					context.BTreeIndexLeafCells = append(context.BTreeIndexLeafCells, cell)
+				}
 			}
 		}
 
@@ -204,15 +210,16 @@ func parseCellPayloadsForBTreeIndexLeafCell(cell *models.BTreeIndexLeafCell, con
 	X := ((U - 12) * 64 / 255) - 23
 	P := int(totalNumberOfBytesOfKeyPayload)
 
+	// Read overflow pointer BEFORE parsing payload (if it exists)
 	var firstPageOfOverflowPageList uint32 = 0
 	if P > X {
 		// Payload overflows, so overflow pointer should be present
 		// Check bounds before reading
-		if int(offset)+4 <= len(context.PageDataByteArray) {
-			firstPageOfOverflowPageList = readUint32(context.PageDataByteArray, int(offset))
+		if int(*offsetPtr)+4 <= len(context.PageDataByteArray) {
+			firstPageOfOverflowPageList = readUint32(context.PageDataByteArray, int(*offsetPtr))
+			*offsetPtr += 4 // Advance offset past overflow pointer
 		}
 	}
-
 	cell.TotalNumberOfBytesOfKeyPayload = int(totalNumberOfBytesOfKeyPayload)
 	cell.FirstPageOfOverflow = int64(firstPageOfOverflowPageList)
 

@@ -63,6 +63,21 @@ func ParseIndexCellPayload(offset *uint16, context *PageParseContextRequest, tot
 	// Index cells don't have rowId, so we parse all values normally (no INTEGER PRIMARY KEY special case)
 	parseColumnValues(offset, context, payload, decoder, 69696)
 
+	result := []string{}
+	printthis := totalBytes == -699
+
+	for _, v := range payload.RowValuesByColumnIndex {
+		//if v.ColName == "id" {
+		//	printthis = true
+		//}
+		aaaaa := v
+		_ = aaaaa
+		result = append(result, fmt.Sprintf("%s: %s,", v.ColName, v.Value))
+	}
+
+	if printthis {
+		fmt.Printf("Record Values: %+v \n\n", result)
+	}
 	return payload
 }
 
@@ -161,6 +176,10 @@ func parseValueBySerialType(offset *uint16, pageDataByteArray []byte, serialType
 		*offset += 2
 		return strconv.FormatUint(uint64(intVal), 10)
 	case SerialType24BitTwosComplementInt:
+		// Check bounds before reading
+		if int(*offset)+3 > len(pageDataByteArray) {
+			return ""
+		}
 		intVal := readInt24FromBytes(pageDataByteArray, int(*offset))
 		*offset += 3
 		return strconv.FormatUint(uint64(intVal), 10)
