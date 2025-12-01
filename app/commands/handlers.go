@@ -134,6 +134,9 @@ func HandleColumnQuery(databaseInfo models.DatabaseInfo, filePath string, query 
 		pageOffset := int64(databaseInfo.PageSize) * (int64(indexRootPage) - 1)
 		idsToFind = CallOperationIndex(databaseInfo, filePath, columnIndexTableRecord, whereClause, columnsToFind, pageOffset)
 	}
+
+	_ = idsToFind
+
 	rootPage := tablerecord.GetRootPage()
 	pageOffset := int64(databaseInfo.PageSize) * (int64(rootPage) - 1)
 	CallOperation(databaseInfo, filePath, tablerecord, whereClause, columnsToFind, pageOffset)
@@ -199,12 +202,19 @@ func CallOperationIndex(databaseInfo models.DatabaseInfo, filePath string, table
 				newChildPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
 				childPagesToVisit = append(childPagesToVisit, newChildPageOffset)
 				retVal = append(retVal, cell.RowValuesByColumnName["id"].Value)
+				fmt.Println("Index Interior Cell: \n", cell.GetAllRowFieldValues())
 			} else if columnVal.Value > whereClause.Value {
 				newChildPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
 				childPagesToVisit = append(childPagesToVisit, newChildPageOffset)
+				//fmt.Println("Index Interior Cell: \n", cell.GetAllRowFieldValues())
 				break
 			}
 		}
+
+		if page.IsInteriorPage() {
+			childPagesToVisit = append(childPagesToVisit, int64(page.RightPointer))
+		}
+
 		for _, cell := range page.BTreeIndexLeafCells {
 			if _, exists := cell.RowValuesByColumnName[whereClause.GetColumnName()]; !exists {
 				continue
@@ -212,6 +222,7 @@ func CallOperationIndex(databaseInfo models.DatabaseInfo, filePath string, table
 			columnVal := cell.RowValuesByColumnName[whereClause.GetColumnName()]
 			if columnVal.Value == whereClause.Value {
 				retVal = append(retVal, cell.RowValuesByColumnName["id"].Value)
+				fmt.Println("Index Leaf Cell: \n", cell.GetAllRowFieldValues())
 			}
 		}
 	}

@@ -6,7 +6,7 @@ import (
 )
 
 type Page struct {
-	PageHeader              *PageHeader
+	*PageHeader
 	BTreeLeafCells          []*BTreeLeafCell
 	BTreeInteriorCells      []*BTreeInteriorCell
 	BTreeIndexLeafCells     []*BTreeIndexLeafCell

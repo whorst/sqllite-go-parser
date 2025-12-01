@@ -80,7 +80,6 @@ func parseBTreePageHeader(context *PageParseContextRequest) {
 	}
 
 	context.PageHeader = header
-
 }
 
 // parseCellPointers reads the cell pointer array and creates BTreeLeafCell objects with their offsets
