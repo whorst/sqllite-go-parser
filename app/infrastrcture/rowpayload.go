@@ -106,6 +106,7 @@ func parseSerialTypes(offset *uint16, context *PageParseContextRequest, payload 
 func parseColumnValues(offset *uint16, context *PageParseContextRequest, payload *models.RowPayload, decoder Decoder, rowId uint64) {
 	// Initialize maps once before the loop
 	payload.RowValuesByColumnIndex = make(map[int]*models.RowFieldValue)
+	payload.RowValuesByColumnName = make(map[string]*models.RowFieldValue)
 
 	// Iterate over serial types map in order (keys are indices)
 	for index := 0; index < len(payload.SerialTypes); index++ {
@@ -160,6 +161,7 @@ func parseColumnValues(offset *uint16, context *PageParseContextRequest, payload
 		}
 
 		payload.RowValuesByColumnIndex[index] = colVal
+		payload.RowValuesByColumnName[colName] = colVal
 	}
 }
 

@@ -126,16 +126,14 @@ func HandleColumnQuery(databaseInfo models.DatabaseInfo, filePath string, query 
 		_, whereClauseColumnIsIndex = databaseInfo.ColumnIndexes[whereClause.ColumnName]
 	}
 
+	idsToFind := []string{}
 	if whereClauseExists && whereClauseColumnIsIndex {
 		columnIndexTableRecord := databaseInfo.ColumnIndexes[whereClause.ColumnName]
 		columnIndexTableRecord.IsIndex = true
 		indexRootPage := columnIndexTableRecord.GetRootPage()
 		pageOffset := int64(databaseInfo.PageSize) * (int64(indexRootPage) - 1)
-		CallOperationIndex(databaseInfo, filePath, columnIndexTableRecord, whereClause, columnsToFind, pageOffset)
+		idsToFind = CallOperationIndex(databaseInfo, filePath, columnIndexTableRecord, whereClause, columnsToFind, pageOffset)
 	}
-
-	fmt.Println(databaseInfo.ColumnIndexes)
-
 	rootPage := tablerecord.GetRootPage()
 	pageOffset := int64(databaseInfo.PageSize) * (int64(rootPage) - 1)
 	CallOperation(databaseInfo, filePath, tablerecord, whereClause, columnsToFind, pageOffset)
@@ -163,45 +161,59 @@ func CallOperation(databaseInfo models.DatabaseInfo, filePath string, tablerecor
 	}
 }
 
-func CallOperationIndex(databaseInfo models.DatabaseInfo, filePath string, tablerecord *models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64) {
+func CallOperationIndex(databaseInfo models.DatabaseInfo, filePath string, tablerecord *models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64) []string {
 
-	request := &infrastrcture.ReadTablePageRequest{
-		FilePath:      filePath,
-		DatabaseInfo:  databaseInfo,
-		TableRecord:   *tablerecord,
-		WhereClause:   whereClause,
-		ColumnsToFind: columnsToFind,
-		PageOffset:    pageOffset,
-	}
-	page := infrastrcture.ReadTablePage(request)
-	//if len(page.BTreeIndexLeafCells) > 0 {
-	//	page.PrintValuesOfIndexColumn(tablerecord)
-	//}
-	for _, cell := range page.BTreeIndexInteriorCells {
-		childPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
-		CallOperationIndex(databaseInfo, filePath, tablerecord, whereClause, columnsToFind, childPageOffset)
-		for _, rowColVals := range cell.RowValuesByColumnIndex {
-			//columnMatchexs := rowColVals.ColName == whereClause.ColumnName
-			//if columnMatches && rowColVals.Value > whereClause.Value {
-			// LeftChildPointer is a page number, convert to byte offset
-			// Page N starts at offset (N-1) * pageSize
-			//}
-			//fmt.Println(">>>>>>>>>>>>>>>>>> ", rowColVals.ColName, whereClause.ColumnName, rowColVals.Value, whereClause.Value)
-			//valueMatches := rowColVals.Value == whereClause.Value
-			//if valueMatches {
-			//} else if columnMatches && rowColVals.Value == whereClause.Value {
-			fmt.Println(">>>>>>>>>>>>> 1", cell.LeftChildPointer, rowColVals.GetString())
-			//	childPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
-			//	CallOperationIndex(databaseInfo, filePath, tablerecord, whereClause, columnsToFind, childPageOffset)
-			//} else if columnMatches && rowColVals.Value < whereClause.Value {
-			//	return
+	retVal := []string{}
+
+	pageVisitedMap := map[int64]bool{}
+	var childPagesToVisit = []int64{pageOffset}
+
+	for len(childPagesToVisit) > 0 {
+
+		newPageOffset := childPagesToVisit[len(childPagesToVisit)-1]
+		childPagesToVisit = childPagesToVisit[:len(childPagesToVisit)-1]
+
+		if _, exists := pageVisitedMap[newPageOffset]; exists {
+			continue
 		}
-		println()
-	}
-	for _, cell := range page.BTreeIndexLeafCells {
-		for _, rowColVals := range cell.RowValuesByColumnIndex {
-			fmt.Println(">>>>>>>>>>>>> 2", rowColVals.GetString())
+		pageVisitedMap[newPageOffset] = true
+
+		request := &infrastrcture.ReadTablePageRequest{
+			FilePath:      filePath,
+			DatabaseInfo:  databaseInfo,
+			TableRecord:   *tablerecord,
+			WhereClause:   whereClause,
+			ColumnsToFind: columnsToFind,
+			PageOffset:    newPageOffset,
 		}
-		println()
+
+		page := infrastrcture.ReadTablePage(request)
+		for _, cell := range page.BTreeIndexInteriorCells {
+			childPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
+			childPagesToVisit = append(childPagesToVisit, childPageOffset)
+			if _, exists := cell.RowValuesByColumnName[whereClause.GetColumnName()]; !exists {
+				continue
+			}
+			columnVal := cell.RowValuesByColumnName[whereClause.GetColumnName()]
+			if columnVal.Value == whereClause.Value {
+				newChildPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
+				childPagesToVisit = append(childPagesToVisit, newChildPageOffset)
+				retVal = append(retVal, cell.RowValuesByColumnName["id"].Value)
+			} else if columnVal.Value > whereClause.Value {
+				newChildPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
+				childPagesToVisit = append(childPagesToVisit, newChildPageOffset)
+				break
+			}
+		}
+		for _, cell := range page.BTreeIndexLeafCells {
+			if _, exists := cell.RowValuesByColumnName[whereClause.GetColumnName()]; !exists {
+				continue
+			}
+			columnVal := cell.RowValuesByColumnName[whereClause.GetColumnName()]
+			if columnVal.Value == whereClause.Value {
+				retVal = append(retVal, cell.RowValuesByColumnName["id"].Value)
+			}
+		}
 	}
+	return retVal
 }

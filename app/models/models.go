@@ -36,6 +36,7 @@ type RowPayload struct {
 	HeaderSize             uint64
 	SerialTypes            map[int]uint64 // Maps index to serial type
 	RowValuesByColumnIndex map[int]*RowFieldValue
+	RowValuesByColumnName  map[string]*RowFieldValue
 }
 
 func (rowPayload RowPayload) GetRowValueByColumnIndex(indexToFind int) *RowFieldValue {
@@ -44,6 +45,13 @@ func (rowPayload RowPayload) GetRowValueByColumnIndex(indexToFind int) *RowField
 
 func (rowPayload RowPayload) GetAllRowValuesByColumnIndex() map[int]*RowFieldValue {
 	return rowPayload.RowValuesByColumnIndex
+}
+func (rowPayload RowPayload) GetAllRowFieldValues() string {
+	retString := ""
+	for key, val := range rowPayload.RowValuesByColumnName {
+		retString += fmt.Sprintf("Column Name: %s, Column Value: %s\n", key, val.Value)
+	}
+	return retString
 }
 
 // RowFieldValue represents a single column value with its serial type
