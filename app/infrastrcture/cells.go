@@ -70,7 +70,6 @@ func readSchemaRecordBody(currentOffset *uint16, header []byte, record *models.T
 		default:
 			// Text or BLOB: (N-13)/2 bytes for text (odd N), (N-12)/2 bytes for BLOB (even N)
 			dataLength := (int16(serialTypeCode) - SerialTypeTextBase) / 2
-			fmt.Println(">>>>>>>>>>>> ", int(dataLength), serialTypeCode)
 			dataBytes := header[int(*currentOffset) : int(*currentOffset)+int(dataLength)]
 			decodedValue := decoder.Decode(dataBytes)
 			record.ColumnInfo = append(record.ColumnInfo, decodedValue)
