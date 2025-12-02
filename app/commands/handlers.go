@@ -7,6 +7,7 @@ import (
 
 	"github.com/codecrafters-io/sqlite-starter-go/app/infrastrcture"
 	"github.com/codecrafters-io/sqlite-starter-go/app/models"
+	"github.com/codecrafters-io/sqlite-starter-go/app/pageprocessors"
 )
 
 // HandleDatabaseInfo prints database metadata
@@ -151,145 +152,73 @@ func HandleColumnQuery(databaseInfo models.DatabaseInfo, filePath string, query 
 
 }
 
+// CallOperation processes table pages with WHERE clause filtering
 func CallOperation(databaseInfo models.DatabaseInfo, filePath string, tablerecord *models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64) {
-
-	pageVisitedMap := map[int64]bool{}
-	var childPageOffsetsToVisit = []int64{pageOffset}
-
-	for len(childPageOffsetsToVisit) > 0 {
-
-		newPageOffset := childPageOffsetsToVisit[len(childPageOffsetsToVisit)-1]
-		childPageOffsetsToVisit = childPageOffsetsToVisit[:len(childPageOffsetsToVisit)-1]
-
-		if _, exists := pageVisitedMap[newPageOffset]; exists {
-			continue
-		}
-		pageVisitedMap[newPageOffset] = true
-
-		request := &infrastrcture.ReadTablePageRequest{
-			FilePath:      filePath,
-			DatabaseInfo:  databaseInfo,
-			TableRecord:   *tablerecord,
-			WhereClause:   whereClause,
-			ColumnsToFind: columnsToFind,
-			PageOffset:    newPageOffset,
-		}
-		page := infrastrcture.ReadTablePage(request)
-
-		for _, bTreeLeafCell := range page.BTreeLeafCells {
-			if bTreeLeafCell.RowPayload == nil {
-				continue
-			}
-			retVal := make([]string, len(bTreeLeafCell.GetAllRowValuesByColumnIndex()))
-			index := 0
-			for key, rowColumn := range bTreeLeafCell.GetAllRowValuesByColumnIndex() {
-				currSchemaColumn := tablerecord.GetSchemaColumnByColumnIndex(key)
-				retVal[currSchemaColumn.QueryIndexOrder] = rowColumn.Value
-				index++
-			}
-			result := strings.Join(retVal, "|")
-
-			fmt.Println(result)
-		}
-
-		for _, cell := range page.BTreeInteriorCells {
-			// LeftChildPointer is a page number, convert to byte offset
-			// Page N starts at offset (N-1) * pageSize
-			childPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
-			childPageOffsetsToVisit = append(childPageOffsetsToVisit, childPageOffset)
-		}
-
-		if page.IsInteriorPage() {
-			childPageOffsetsToVisit = append(childPageOffsetsToVisit, int64(page.RightPointer))
-		}
+	processor := &pageprocessors.DefaultTablePageProcessor{
+		WhereClause:   whereClause,
+		ColumnsToFind: columnsToFind,
+		Tablerecord:   tablerecord,
 	}
-
+	traverseTablePages(databaseInfo, filePath, tablerecord, whereClause, columnsToFind, pageOffset, processor)
 }
 
-func CallOperationWithIds(databaseInfo models.DatabaseInfo, filePath string, tablerecord *models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64, idToFind int) {
-
-	pageVisitedMap := map[int64]bool{}
-	var childPageOffsetsToVisit = []int64{pageOffset}
-
-	for len(childPageOffsetsToVisit) > 0 {
-
-		newPageOffset := childPageOffsetsToVisit[len(childPageOffsetsToVisit)-1]
-		childPageOffsetsToVisit = childPageOffsetsToVisit[:len(childPageOffsetsToVisit)-1]
-
-		if _, exists := pageVisitedMap[newPageOffset]; exists {
-			continue
-		}
-		pageVisitedMap[newPageOffset] = true
-
-		request := &infrastrcture.ReadTablePageRequest{
-			FilePath:      filePath,
-			DatabaseInfo:  databaseInfo,
-			TableRecord:   *tablerecord,
-			WhereClause:   whereClause,
-			ColumnsToFind: columnsToFind,
-			PageOffset:    newPageOffset,
-		}
-		page := infrastrcture.ReadTablePage(request)
-
-		// Process interior cells - navigate to the correct child page based on RowId
-		for _, cell := range page.BTreeInteriorCells {
-			// LeftChildPointer is a page number, convert to byte offset
-			// Page N starts at offset (N-1) * pageSize
-			if cell.RowId >= idToFind {
-				childPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
-				childPageOffsetsToVisit = append(childPageOffsetsToVisit, childPageOffset)
-				break
-			}
-		}
-
-		// Handle rightmost pointer for interior pages
-		// Visit rightmost child if all interior cells have RowId < idToFind
-		if page.PageHeader != nil && page.PageHeader.IsInteriorPage() && page.PageHeader.RightPointer > 0 {
-			shouldVisitRightmost := false
-			if len(page.BTreeInteriorCells) == 0 {
-				// No interior cells, visit rightmost child
-				shouldVisitRightmost = true
-			} else {
-				// Visit rightmost child if the last (rightmost) interior cell has RowId < idToFind
-				rightmostCell := page.BTreeInteriorCells[len(page.BTreeInteriorCells)-1]
-				if rightmostCell.RowId < idToFind {
-					shouldVisitRightmost = true
-				}
-			}
-			if shouldVisitRightmost {
-				// Rightmost pointer is a page number, convert to byte offset
-				rightmostPageOffset := int64(databaseInfo.PageSize) * (int64(page.PageHeader.RightPointer) - 1)
-				childPageOffsetsToVisit = append(childPageOffsetsToVisit, rightmostPageOffset)
-			}
-		}
-
-		for _, bTreeLeafCell := range page.BTreeLeafCells {
-			if bTreeLeafCell.RowPayload == nil {
-				continue
-			}
-
-			printString := ""
-			if int(bTreeLeafCell.RowId) == idToFind {
-				for _, val := range columnsToFind {
-					printString += fmt.Sprintf("%s|", bTreeLeafCell.GetRowValueByColumnName(val.GetColumnName()).Value)
-				}
-				fmt.Println(printString[:len(printString)-1])
-				break
-			}
-		}
-	}
-
-}
-
+// CallOperationIndex processes index pages to find matching IDs
 func CallOperationIndex(databaseInfo models.DatabaseInfo, filePath string, tablerecord *models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64) []string {
+	processor := &pageprocessors.EqualityIndexPageProcessor{}
+	return traverseIndexPages(databaseInfo, filePath, tablerecord, whereClause, columnsToFind, pageOffset, *processor)
+}
 
-	retVal := []string{}
+// CallOperationWithIds processes table pages filtering by specific ID
+func CallOperationWithIds(databaseInfo models.DatabaseInfo, filePath string, tablerecord *models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64, idToFind int) {
+	processor := &pageprocessors.IdFilterTablePageProcessor{
+		IdToFind:      idToFind,
+		ColumnsToFind: columnsToFind,
+		Tablerecord:   tablerecord,
+	}
+	traverseTablePages(databaseInfo, filePath, tablerecord, whereClause, columnsToFind, pageOffset, processor)
+}
 
+// traverseTablePages is the common page traversal logic for table pages
+func traverseTablePages(databaseInfo models.DatabaseInfo, filePath string, tablerecord *models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64, processor pageprocessors.TablePageProcessor) {
 	pageVisitedMap := map[int64]bool{}
 	var childPageOffsetsToVisit = []int64{pageOffset}
 
 	for len(childPageOffsetsToVisit) > 0 {
+		newPageOffset := childPageOffsetsToVisit[len(childPageOffsetsToVisit)-1]
+		childPageOffsetsToVisit = childPageOffsetsToVisit[:len(childPageOffsetsToVisit)-1]
 
+		if _, exists := pageVisitedMap[newPageOffset]; exists {
+			continue
+		}
+		pageVisitedMap[newPageOffset] = true
+
+		request := &infrastrcture.ReadTablePageRequest{
+			FilePath:      filePath,
+			DatabaseInfo:  databaseInfo,
+			TableRecord:   *tablerecord,
+			WhereClause:   whereClause,
+			ColumnsToFind: columnsToFind,
+			PageOffset:    newPageOffset,
+		}
+		page := infrastrcture.ReadTablePage(request)
+
+		// Process leaf cells
+		for _, bTreeLeafCell := range page.BTreeLeafCells {
+			processor.ProcessLeafCell(bTreeLeafCell, tablerecord, columnsToFind)
+		}
+
+		// Process interior cells and determine which child pages to visit
+		processor.ProcessInteriorCells(page, databaseInfo, &childPageOffsetsToVisit)
+	}
+}
+
+// traverseIndexPages is the common page traversal logic for index pages
+func traverseIndexPages(databaseInfo models.DatabaseInfo, filePath string, tablerecord *models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64, processor pageprocessors.EqualityIndexPageProcessor) []string {
+	retVal := []string{}
+	pageVisitedMap := map[int64]bool{}
+	var childPageOffsetsToVisit = []int64{pageOffset}
+
+	for len(childPageOffsetsToVisit) > 0 {
 		newPageOffset := childPageOffsetsToVisit[len(childPageOffsetsToVisit)-1]
 		childPageOffsetsToVisit = childPageOffsetsToVisit[:len(childPageOffsetsToVisit)-1]
 
@@ -308,41 +237,14 @@ func CallOperationIndex(databaseInfo models.DatabaseInfo, filePath string, table
 		}
 
 		page := infrastrcture.ReadTablePage(request)
-		totalCellsProcessed := 0
-		for _, cell := range page.BTreeIndexInteriorCells {
-			childPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
-			childPageOffsetsToVisit = append(childPageOffsetsToVisit, childPageOffset)
-			if _, exists := cell.RowValuesByColumnName[whereClause.GetColumnName()]; !exists {
-				continue
-			}
-			columnVal := cell.RowValuesByColumnName[whereClause.GetColumnName()]
-			if columnVal.Value == whereClause.Value {
-				newChildPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
-				childPageOffsetsToVisit = append(childPageOffsetsToVisit, newChildPageOffset)
-				retVal = append(retVal, cell.RowValuesByColumnName["id"].Value)
-				//fmt.Println("Index Interior Cell: \n", cell.GetAllRowFieldValues())
-			} else if columnVal.Value > whereClause.Value {
-				newChildPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
-				childPageOffsetsToVisit = append(childPageOffsetsToVisit, newChildPageOffset)
-				break
-			}
-			totalCellsProcessed += 1
-		}
 
-		if page.IsInteriorPage() && totalCellsProcessed < len(page.BTreeIndexInteriorCells) {
-			childPageOffsetsToVisit = append(childPageOffsetsToVisit, int64(page.RightPointer))
-		}
+		// Process interior cells
+		interiorIds, _ := processor.ProcessInteriorCells(page, databaseInfo, whereClause, &childPageOffsetsToVisit)
+		retVal = append(retVal, interiorIds...)
 
-		for _, cell := range page.BTreeIndexLeafCells {
-			if _, exists := cell.RowValuesByColumnName[whereClause.GetColumnName()]; !exists {
-				continue
-			}
-			columnVal := cell.RowValuesByColumnName[whereClause.GetColumnName()]
-			if columnVal.Value == whereClause.Value {
-				retVal = append(retVal, cell.RowValuesByColumnName["id"].Value)
-				//fmt.Println("Index Leaf Cell: \n", cell.GetAllRowFieldValues())
-			}
-		}
+		// Process leaf cells
+		leafIds := processor.ProcessLeafCells(page, whereClause)
+		retVal = append(retVal, leafIds...)
 	}
 	return retVal
 }
