@@ -65,12 +65,12 @@ func readSchemaRecordBody(currentOffset *uint16, header []byte, record *models.T
 			*currentOffset += 1
 		default:
 			// Text or BLOB: (N-13)/2 bytes for text (odd N), (N-12)/2 bytes for BLOB (even N)
-			dataLength := (uint16(serialTypeCode) - SerialTypeTextBase) / 2
-			fmt.Println(">>>>>>>>>>>> ", dataLength, serialTypeCode)
-			dataBytes := header[*currentOffset : *currentOffset+dataLength]
+			dataLength := (int16(serialTypeCode) - SerialTypeTextBase) / 2
+			fmt.Println(">>>>>>>>>>>> ", int(dataLength), serialTypeCode)
+			dataBytes := header[int(*currentOffset) : int(*currentOffset)+int(dataLength)]
 			decodedValue := decoder.Decode(dataBytes)
 			record.ColumnInfo = append(record.ColumnInfo, decodedValue)
-			*currentOffset += dataLength
+			*currentOffset += uint16(dataLength)
 		}
 	}
 }
