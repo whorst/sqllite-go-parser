@@ -55,6 +55,10 @@ func readSchemaRecordBody(currentOffset *uint16, header []byte, record *models.T
 	// Read all field values based on the serial type codes extracted in the header
 	for _, serialTypeCode := range record.SerialTypeCodes {
 		switch serialTypeCode {
+		case SerialType24BitTwosComplementInt:
+			intVal := readInt24FromBytes(header, int(*currentOffset))
+			record.ColumnInfo = append(record.ColumnInfo, strconv.Itoa(int(intVal)))
+			*currentOffset += 3
 		case SerialTypeInt1:
 			// 1-byte signed integer (used for root page numbers)
 			var integerValue uint8
