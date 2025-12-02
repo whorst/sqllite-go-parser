@@ -154,12 +154,12 @@ func HandleColumnQuery(databaseInfo models.DatabaseInfo, filePath string, query 
 func CallOperation(databaseInfo models.DatabaseInfo, filePath string, tablerecord *models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64) {
 
 	pageVisitedMap := map[int64]bool{}
-	var childPagesToVisit = []int64{pageOffset}
+	var childPageOffsetsToVisit = []int64{pageOffset}
 
-	for len(childPagesToVisit) > 0 {
+	for len(childPageOffsetsToVisit) > 0 {
 
-		newPageOffset := childPagesToVisit[len(childPagesToVisit)-1]
-		childPagesToVisit = childPagesToVisit[:len(childPagesToVisit)-1]
+		newPageOffset := childPageOffsetsToVisit[len(childPageOffsetsToVisit)-1]
+		childPageOffsetsToVisit = childPageOffsetsToVisit[:len(childPageOffsetsToVisit)-1]
 
 		if _, exists := pageVisitedMap[newPageOffset]; exists {
 			continue
@@ -196,11 +196,11 @@ func CallOperation(databaseInfo models.DatabaseInfo, filePath string, tablerecor
 			// LeftChildPointer is a page number, convert to byte offset
 			// Page N starts at offset (N-1) * pageSize
 			childPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
-			childPagesToVisit = append(childPagesToVisit, childPageOffset)
+			childPageOffsetsToVisit = append(childPageOffsetsToVisit, childPageOffset)
 		}
 
 		if page.IsInteriorPage() {
-			childPagesToVisit = append(childPagesToVisit, int64(page.RightPointer))
+			childPageOffsetsToVisit = append(childPageOffsetsToVisit, int64(page.RightPointer))
 		}
 	}
 
@@ -209,12 +209,12 @@ func CallOperation(databaseInfo models.DatabaseInfo, filePath string, tablerecor
 func CallOperationWithIds(databaseInfo models.DatabaseInfo, filePath string, tablerecord *models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64, idToFind int) {
 
 	pageVisitedMap := map[int64]bool{}
-	var childPagesToVisit = []int64{pageOffset}
+	var childPageOffsetsToVisit = []int64{pageOffset}
 
-	for len(childPagesToVisit) > 0 {
+	for len(childPageOffsetsToVisit) > 0 {
 
-		newPageOffset := childPagesToVisit[len(childPagesToVisit)-1]
-		childPagesToVisit = childPagesToVisit[:len(childPagesToVisit)-1]
+		newPageOffset := childPageOffsetsToVisit[len(childPageOffsetsToVisit)-1]
+		childPageOffsetsToVisit = childPageOffsetsToVisit[:len(childPageOffsetsToVisit)-1]
 
 		if _, exists := pageVisitedMap[newPageOffset]; exists {
 			continue
@@ -231,33 +231,49 @@ func CallOperationWithIds(databaseInfo models.DatabaseInfo, filePath string, tab
 		}
 		page := infrastrcture.ReadTablePage(request)
 
-		visited := 0
+		// Process interior cells - navigate to the correct child page based on RowId
 		for _, cell := range page.BTreeInteriorCells {
 			// LeftChildPointer is a page number, convert to byte offset
 			// Page N starts at offset (N-1) * pageSize
-			if cell.RowId == idToFind {
+			if cell.RowId >= idToFind {
 				childPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
-				childPagesToVisit = append(childPagesToVisit, childPageOffset)
-				break
-			} else if cell.RowId > idToFind {
-				childPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
-				childPagesToVisit = append(childPagesToVisit, childPageOffset)
+				childPageOffsetsToVisit = append(childPageOffsetsToVisit, childPageOffset)
 				break
 			}
-			visited += 1
 		}
 
-		if page.IsInteriorPage() && visited == len(page.BTreeInteriorCells) {
-			fmt.Printf(">>>>>>> ID: %d, Right Pointer: %d \n\n", idToFind, page.RightPointer)
-			childPagesToVisit = append(childPagesToVisit, int64(page.RightPointer))
+		// Handle rightmost pointer for interior pages
+		// Visit rightmost child if all interior cells have RowId < idToFind
+		if page.PageHeader != nil && page.PageHeader.IsInteriorPage() && page.PageHeader.RightPointer > 0 {
+			shouldVisitRightmost := false
+			if len(page.BTreeInteriorCells) == 0 {
+				// No interior cells, visit rightmost child
+				shouldVisitRightmost = true
+			} else {
+				// Visit rightmost child if the last (rightmost) interior cell has RowId < idToFind
+				rightmostCell := page.BTreeInteriorCells[len(page.BTreeInteriorCells)-1]
+				if rightmostCell.RowId < idToFind {
+					shouldVisitRightmost = true
+				}
+			}
+			if shouldVisitRightmost {
+				// Rightmost pointer is a page number, convert to byte offset
+				rightmostPageOffset := int64(databaseInfo.PageSize) * (int64(page.PageHeader.RightPointer) - 1)
+				childPageOffsetsToVisit = append(childPageOffsetsToVisit, rightmostPageOffset)
+			}
 		}
 
 		for _, bTreeLeafCell := range page.BTreeLeafCells {
 			if bTreeLeafCell.RowPayload == nil {
 				continue
 			}
+
+			printString := ""
 			if int(bTreeLeafCell.RowId) == idToFind {
-				fmt.Println(bTreeLeafCell.GetAllRowFieldValues())
+				for _, val := range columnsToFind {
+					printString += fmt.Sprintf("%s|", bTreeLeafCell.GetRowValueByColumnName(val.GetColumnName()).Value)
+				}
+				fmt.Println(printString[:len(printString)-1])
 				break
 			}
 		}
@@ -270,12 +286,12 @@ func CallOperationIndex(databaseInfo models.DatabaseInfo, filePath string, table
 	retVal := []string{}
 
 	pageVisitedMap := map[int64]bool{}
-	var childPagesToVisit = []int64{pageOffset}
+	var childPageOffsetsToVisit = []int64{pageOffset}
 
-	for len(childPagesToVisit) > 0 {
+	for len(childPageOffsetsToVisit) > 0 {
 
-		newPageOffset := childPagesToVisit[len(childPagesToVisit)-1]
-		childPagesToVisit = childPagesToVisit[:len(childPagesToVisit)-1]
+		newPageOffset := childPageOffsetsToVisit[len(childPageOffsetsToVisit)-1]
+		childPageOffsetsToVisit = childPageOffsetsToVisit[:len(childPageOffsetsToVisit)-1]
 
 		if _, exists := pageVisitedMap[newPageOffset]; exists {
 			continue
@@ -295,26 +311,26 @@ func CallOperationIndex(databaseInfo models.DatabaseInfo, filePath string, table
 		totalCellsProcessed := 0
 		for _, cell := range page.BTreeIndexInteriorCells {
 			childPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
-			childPagesToVisit = append(childPagesToVisit, childPageOffset)
+			childPageOffsetsToVisit = append(childPageOffsetsToVisit, childPageOffset)
 			if _, exists := cell.RowValuesByColumnName[whereClause.GetColumnName()]; !exists {
 				continue
 			}
 			columnVal := cell.RowValuesByColumnName[whereClause.GetColumnName()]
 			if columnVal.Value == whereClause.Value {
 				newChildPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
-				childPagesToVisit = append(childPagesToVisit, newChildPageOffset)
+				childPageOffsetsToVisit = append(childPageOffsetsToVisit, newChildPageOffset)
 				retVal = append(retVal, cell.RowValuesByColumnName["id"].Value)
-				fmt.Println("Index Interior Cell: \n", cell.GetAllRowFieldValues())
+				//fmt.Println("Index Interior Cell: \n", cell.GetAllRowFieldValues())
 			} else if columnVal.Value > whereClause.Value {
 				newChildPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
-				childPagesToVisit = append(childPagesToVisit, newChildPageOffset)
+				childPageOffsetsToVisit = append(childPageOffsetsToVisit, newChildPageOffset)
 				break
 			}
 			totalCellsProcessed += 1
 		}
 
 		if page.IsInteriorPage() && totalCellsProcessed < len(page.BTreeIndexInteriorCells) {
-			childPagesToVisit = append(childPagesToVisit, int64(page.RightPointer))
+			childPageOffsetsToVisit = append(childPageOffsetsToVisit, int64(page.RightPointer))
 		}
 
 		for _, cell := range page.BTreeIndexLeafCells {
@@ -324,7 +340,7 @@ func CallOperationIndex(databaseInfo models.DatabaseInfo, filePath string, table
 			columnVal := cell.RowValuesByColumnName[whereClause.GetColumnName()]
 			if columnVal.Value == whereClause.Value {
 				retVal = append(retVal, cell.RowValuesByColumnName["id"].Value)
-				fmt.Println("Index Leaf Cell: \n", cell.GetAllRowFieldValues())
+				//fmt.Println("Index Leaf Cell: \n", cell.GetAllRowFieldValues())
 			}
 		}
 	}

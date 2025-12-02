@@ -43,6 +43,10 @@ func (rowPayload RowPayload) GetRowValueByColumnIndex(indexToFind int) *RowField
 	return rowPayload.RowValuesByColumnIndex[indexToFind]
 }
 
+func (rowPayload RowPayload) GetRowValueByColumnName(columnToFind string) *RowFieldValue {
+	return rowPayload.RowValuesByColumnName[columnToFind]
+}
+
 func (rowPayload RowPayload) GetAllRowValuesByColumnIndex() map[int]*RowFieldValue {
 	return rowPayload.RowValuesByColumnIndex
 }
