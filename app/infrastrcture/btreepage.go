@@ -117,13 +117,8 @@ func parseCellPointers(context *PageParseContextRequest) {
 				Offset: cellAbsoluteOffset,
 			}
 			shouldIncludeInResults = parseCellPayloadsForBTreeIndexInteriorCell(cell, context)
-
-			for _, rowFieldValue := range cell.RowValuesByColumnIndex {
-				if len(context.BTreeIndexLeafCells) == 0 && rowFieldValue.ColName == context.WhereClause.ColumnName && rowFieldValue.Value >= context.WhereClause.Value {
-					context.BTreeIndexInteriorCells = append(context.BTreeIndexInteriorCells, cell)
-					break
-				}
-			}
+			// Add all index interior cells - don't filter here, let the caller filter by WHERE clause
+			context.BTreeIndexInteriorCells = append(context.BTreeIndexInteriorCells, cell)
 		case 10:
 			//0x05 - Index leaf page
 			cell := &models.BTreeIndexLeafCell{
@@ -133,11 +128,8 @@ func parseCellPointers(context *PageParseContextRequest) {
 				Offset:              cellAbsoluteOffset,
 			}
 			shouldIncludeInResults = parseCellPayloadsForBTreeIndexLeafCell(cell, context)
-			for _, rowFieldValue := range cell.RowValuesByColumnIndex {
-				if len(context.BTreeIndexLeafCells) == 0 && rowFieldValue.ColName == context.WhereClause.ColumnName && rowFieldValue.Value >= context.WhereClause.Value {
-					context.BTreeIndexLeafCells = append(context.BTreeIndexLeafCells, cell)
-				}
-			}
+			// Add all index leaf cells - don't filter here, let the caller filter by WHERE clause
+			context.BTreeIndexLeafCells = append(context.BTreeIndexLeafCells, cell)
 		}
 
 		cellPointerOffset += 2 // Each cell pointer is 2 bytes
