@@ -12,7 +12,7 @@ type BTreeLeafCell struct {
 type BTreeInteriorCell struct {
 	Offset           uint16
 	LeftChildPointer int64
-	IntegerKey       int
+	RowId            int
 }
 type BTreeIndexInteriorCell struct {
 	LeftChildPointer               int64

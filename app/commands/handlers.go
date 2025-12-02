@@ -2,6 +2,7 @@ package commands
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/codecrafters-io/sqlite-starter-go/app/infrastrcture"
@@ -135,11 +136,18 @@ func HandleColumnQuery(databaseInfo models.DatabaseInfo, filePath string, query 
 		idsToFind = CallOperationIndex(databaseInfo, filePath, columnIndexTableRecord, whereClause, columnsToFind, pageOffset)
 	}
 
-	fmt.Println(">>>>>>>>>> ", idsToFind)
-
 	rootPage := tablerecord.GetRootPage()
 	pageOffset := int64(databaseInfo.PageSize) * (int64(rootPage) - 1)
-	CallOperation(databaseInfo, filePath, tablerecord, whereClause, columnsToFind, pageOffset)
+
+	if len(idsToFind) > 0 {
+		for _, id := range idsToFind {
+			newInt, _ := strconv.Atoi(id)
+			CallOperationWithIds(databaseInfo, filePath, tablerecord, whereClause, columnsToFind, pageOffset, newInt)
+		}
+	} else {
+		CallOperation(databaseInfo, filePath, tablerecord, whereClause, columnsToFind, pageOffset)
+
+	}
 
 }
 
@@ -174,7 +182,6 @@ func CallOperation(databaseInfo models.DatabaseInfo, filePath string, tablerecor
 			}
 			retVal := make([]string, len(bTreeLeafCell.GetAllRowValuesByColumnIndex()))
 			index := 0
-
 			for key, rowColumn := range bTreeLeafCell.GetAllRowValuesByColumnIndex() {
 				currSchemaColumn := tablerecord.GetSchemaColumnByColumnIndex(key)
 				retVal[currSchemaColumn.QueryIndexOrder] = rowColumn.Value
@@ -194,6 +201,65 @@ func CallOperation(databaseInfo models.DatabaseInfo, filePath string, tablerecor
 
 		if page.IsInteriorPage() {
 			childPagesToVisit = append(childPagesToVisit, int64(page.RightPointer))
+		}
+	}
+
+}
+
+func CallOperationWithIds(databaseInfo models.DatabaseInfo, filePath string, tablerecord *models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64, idToFind int) {
+
+	pageVisitedMap := map[int64]bool{}
+	var childPagesToVisit = []int64{pageOffset}
+
+	for len(childPagesToVisit) > 0 {
+
+		newPageOffset := childPagesToVisit[len(childPagesToVisit)-1]
+		childPagesToVisit = childPagesToVisit[:len(childPagesToVisit)-1]
+
+		if _, exists := pageVisitedMap[newPageOffset]; exists {
+			continue
+		}
+		pageVisitedMap[newPageOffset] = true
+
+		request := &infrastrcture.ReadTablePageRequest{
+			FilePath:      filePath,
+			DatabaseInfo:  databaseInfo,
+			TableRecord:   *tablerecord,
+			WhereClause:   whereClause,
+			ColumnsToFind: columnsToFind,
+			PageOffset:    newPageOffset,
+		}
+		page := infrastrcture.ReadTablePage(request)
+
+		visited := 0
+		for _, cell := range page.BTreeInteriorCells {
+			// LeftChildPointer is a page number, convert to byte offset
+			// Page N starts at offset (N-1) * pageSize
+			if cell.RowId == idToFind {
+				childPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
+				childPagesToVisit = append(childPagesToVisit, childPageOffset)
+				break
+			} else if cell.RowId > idToFind {
+				childPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
+				childPagesToVisit = append(childPagesToVisit, childPageOffset)
+				break
+			}
+			visited += 1
+		}
+
+		if page.IsInteriorPage() && visited == len(page.BTreeInteriorCells) {
+			fmt.Printf(">>>>>>> ID: %d, Right Pointer: %d \n\n", idToFind, page.RightPointer)
+			childPagesToVisit = append(childPagesToVisit, int64(page.RightPointer))
+		}
+
+		for _, bTreeLeafCell := range page.BTreeLeafCells {
+			if bTreeLeafCell.RowPayload == nil {
+				continue
+			}
+			if int(bTreeLeafCell.RowId) == idToFind {
+				fmt.Println(bTreeLeafCell.GetAllRowFieldValues())
+				break
+			}
 		}
 	}
 

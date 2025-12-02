@@ -267,10 +267,10 @@ func parseCellPayloadsForInteriorTableBTreePage(cell *models.BTreeInteriorCell, 
 	// Read cell header: payload size (varint) and row ID (varint)
 	leftChildPointer := readUint32(context.PageDataByteArray, int(offset))
 	offset += 4
-	integerKey, _ := ReadVarInt(offsetPtr, context.PageDataByteArray, false)
+	RowId, _ := ReadVarInt(offsetPtr, context.PageDataByteArray, false)
 
 	cell.LeftChildPointer = int64(leftChildPointer)
-	cell.IntegerKey = int(integerKey)
+	cell.RowId = int(RowId)
 }
 
 // readUint16 reads a 16-bit unsigned integer from the byte slice at the given offset (big-endian)
