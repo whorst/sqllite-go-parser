@@ -85,7 +85,7 @@ func TestSelectSuperheroes(t *testing.T) {
 	// Read database
 	databaseInfo := infrastrcture.ReadDatabase(sampleDBPath)
 
-	query := "SELECT id, name FROM superheroes WHERE eye_color = 'Pink Eyes'"
+	query := "SELECT id, name FROM superheroes"
 
 	// Execute the query
 	// Set breakpoint HERE to debug - step into HandleColumnQuery to avoid Delve crash

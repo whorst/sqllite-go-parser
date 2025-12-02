@@ -144,24 +144,59 @@ func HandleColumnQuery(databaseInfo models.DatabaseInfo, filePath string, query 
 }
 
 func CallOperation(databaseInfo models.DatabaseInfo, filePath string, tablerecord *models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64) {
-	request := &infrastrcture.ReadTablePageRequest{
-		FilePath:      filePath,
-		DatabaseInfo:  databaseInfo,
-		TableRecord:   *tablerecord,
-		WhereClause:   whereClause,
-		ColumnsToFind: columnsToFind,
-		PageOffset:    pageOffset,
+
+	pageVisitedMap := map[int64]bool{}
+	var childPagesToVisit = []int64{pageOffset}
+
+	for len(childPagesToVisit) > 0 {
+
+		newPageOffset := childPagesToVisit[len(childPagesToVisit)-1]
+		childPagesToVisit = childPagesToVisit[:len(childPagesToVisit)-1]
+
+		if _, exists := pageVisitedMap[newPageOffset]; exists {
+			continue
+		}
+		pageVisitedMap[newPageOffset] = true
+
+		request := &infrastrcture.ReadTablePageRequest{
+			FilePath:      filePath,
+			DatabaseInfo:  databaseInfo,
+			TableRecord:   *tablerecord,
+			WhereClause:   whereClause,
+			ColumnsToFind: columnsToFind,
+			PageOffset:    newPageOffset,
+		}
+		page := infrastrcture.ReadTablePage(request)
+
+		for _, bTreeLeafCell := range page.BTreeLeafCells {
+			if bTreeLeafCell.RowPayload == nil {
+				continue
+			}
+			retVal := make([]string, len(bTreeLeafCell.GetAllRowValuesByColumnIndex()))
+			index := 0
+
+			for key, rowColumn := range bTreeLeafCell.GetAllRowValuesByColumnIndex() {
+				currSchemaColumn := tablerecord.GetSchemaColumnByColumnIndex(key)
+				retVal[currSchemaColumn.QueryIndexOrder] = rowColumn.Value
+				index++
+			}
+			result := strings.Join(retVal, "|")
+
+			fmt.Println(result)
+		}
+
+		for _, cell := range page.BTreeInteriorCells {
+			// LeftChildPointer is a page number, convert to byte offset
+			// Page N starts at offset (N-1) * pageSize
+			childPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
+			childPagesToVisit = append(childPagesToVisit, childPageOffset)
+		}
+
+		if page.IsInteriorPage() {
+			childPagesToVisit = append(childPagesToVisit, int64(page.RightPointer))
+		}
 	}
-	page := infrastrcture.ReadTablePage(request)
-	if len(page.BTreeLeafCells) > 0 {
-		page.PrintValuesOfColumns(tablerecord)
-	}
-	for _, cell := range page.BTreeInteriorCells {
-		// LeftChildPointer is a page number, convert to byte offset
-		// Page N starts at offset (N-1) * pageSize
-		childPageOffset := int64(databaseInfo.PageSize) * (cell.LeftChildPointer - 1)
-		CallOperation(databaseInfo, filePath, tablerecord, whereClause, columnsToFind, childPageOffset)
-	}
+
 }
 
 func CallOperationIndex(databaseInfo models.DatabaseInfo, filePath string, tablerecord *models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64) []string {
