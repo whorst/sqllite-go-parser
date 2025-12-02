@@ -178,8 +178,11 @@ func CallOperationWithIds(databaseInfo models.DatabaseInfo, filePath string, tab
 	traverseTablePages(databaseInfo, filePath, tablerecord, whereClause, columnsToFind, pageOffset, processor)
 }
 
-// traverseTablePages is the common page traversal logic for table pages
-func traverseTablePages(databaseInfo models.DatabaseInfo, filePath string, tablerecord *models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64, processor pageprocessors.TablePageProcessor) {
+// PageProcessor is a function type that processes a page and returns child page offsets to visit
+type PageProcessor func(page *models.Page, childPageOffsetsToVisit *[]int64)
+
+// traversePages is the common page traversal logic used by both table and index pages
+func traversePages(databaseInfo models.DatabaseInfo, filePath string, tablerecord *models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64, processPage PageProcessor) {
 	pageVisitedMap := map[int64]bool{}
 	var childPageOffsetsToVisit = []int64{pageOffset}
 
@@ -202,49 +205,35 @@ func traverseTablePages(databaseInfo models.DatabaseInfo, filePath string, table
 		}
 		page := infrastrcture.ReadTablePage(request)
 
+		// Process the page using the provided processor function
+		processPage(page, &childPageOffsetsToVisit)
+	}
+}
+
+// traverseTablePages is the common page traversal logic for table pages
+func traverseTablePages(databaseInfo models.DatabaseInfo, filePath string, tablerecord *models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64, processor pageprocessors.TablePageProcessor) {
+	processPage := func(page *models.Page, childPageOffsetsToVisit *[]int64) {
 		// Process leaf cells
 		for _, bTreeLeafCell := range page.BTreeLeafCells {
 			processor.ProcessLeafCell(bTreeLeafCell, tablerecord, columnsToFind)
 		}
-
 		// Process interior cells and determine which child pages to visit
-		processor.ProcessInteriorCells(page, databaseInfo, &childPageOffsetsToVisit)
+		processor.ProcessInteriorCells(page, databaseInfo, childPageOffsetsToVisit)
 	}
+	traversePages(databaseInfo, filePath, tablerecord, whereClause, columnsToFind, pageOffset, processPage)
 }
 
 // traverseIndexPages is the common page traversal logic for index pages
 func traverseIndexPages(databaseInfo models.DatabaseInfo, filePath string, tablerecord *models.TableRecord, whereClause *models.WhereClause, columnsToFind map[int]*models.SchemaColumnInfo, pageOffset int64, processor pageprocessors.EqualityIndexPageProcessor) []string {
 	retVal := []string{}
-	pageVisitedMap := map[int64]bool{}
-	var childPageOffsetsToVisit = []int64{pageOffset}
-
-	for len(childPageOffsetsToVisit) > 0 {
-		newPageOffset := childPageOffsetsToVisit[len(childPageOffsetsToVisit)-1]
-		childPageOffsetsToVisit = childPageOffsetsToVisit[:len(childPageOffsetsToVisit)-1]
-
-		if _, exists := pageVisitedMap[newPageOffset]; exists {
-			continue
-		}
-		pageVisitedMap[newPageOffset] = true
-
-		request := &infrastrcture.ReadTablePageRequest{
-			FilePath:      filePath,
-			DatabaseInfo:  databaseInfo,
-			TableRecord:   *tablerecord,
-			WhereClause:   whereClause,
-			ColumnsToFind: columnsToFind,
-			PageOffset:    newPageOffset,
-		}
-
-		page := infrastrcture.ReadTablePage(request)
-
+	processPage := func(page *models.Page, childPageOffsetsToVisit *[]int64) {
 		// Process interior cells
-		interiorIds, _ := processor.ProcessInteriorCells(page, databaseInfo, whereClause, &childPageOffsetsToVisit)
+		interiorIds, _ := processor.ProcessInteriorCells(page, databaseInfo, whereClause, childPageOffsetsToVisit)
 		retVal = append(retVal, interiorIds...)
-
 		// Process leaf cells
 		leafIds := processor.ProcessLeafCells(page, whereClause)
 		retVal = append(retVal, leafIds...)
 	}
+	traversePages(databaseInfo, filePath, tablerecord, whereClause, columnsToFind, pageOffset, processPage)
 	return retVal
 }
