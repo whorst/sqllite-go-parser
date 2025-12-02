@@ -75,6 +75,7 @@ If the script doesn't work for some reason, you can download the databases
 directly from
 [codecrafters-io/sample-sqlite-databases](https://github.com/codecrafters-io/sample-sqlite-databases).
 
+> ./your_program.sh companies.db "SELECT id, name FROM companies WHERE country = 'eritrea'"
 > ./your_program.sh sample.db "SELECT color,name FROM apples"     
 > ./your_program.sh sample.db "SELECT count(*) FROM apples"        
 > ./your_program.sh sample.db .dbinfo
