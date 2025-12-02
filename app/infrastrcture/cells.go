@@ -4,9 +4,10 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
-	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 	"strconv"
 	"strings"
+
+	"github.com/codecrafters-io/sqlite-starter-go/app/models"
 )
 
 // ParseSchemaRecordData parses the schema record data (headers and bodies) for all table definitions
@@ -65,6 +66,7 @@ func readSchemaRecordBody(currentOffset *uint16, header []byte, record *models.T
 		default:
 			// Text or BLOB: (N-13)/2 bytes for text (odd N), (N-12)/2 bytes for BLOB (even N)
 			dataLength := (uint16(serialTypeCode) - SerialTypeTextBase) / 2
+			fmt.Println(">>>>>>>>>>>> ", dataLength, serialTypeCode)
 			dataBytes := header[*currentOffset : *currentOffset+dataLength]
 			decodedValue := decoder.Decode(dataBytes)
 			record.ColumnInfo = append(record.ColumnInfo, decodedValue)
